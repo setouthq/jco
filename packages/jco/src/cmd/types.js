@@ -115,9 +115,10 @@ export async function typesComponent(witPath, opts) {
     // be used to generate a guest that is never transpiled).
     let asyncMode = opts.asyncMode ?? DEFAULT_ASYNC_MODE;
     let asyncModeObj;
-    if (asyncMode === "jspi" || asyncExports.size > 0) {
+    if (asyncMode === "jspi" || asyncMode === "jspi-compat" || asyncExports.size > 0) {
+        const modeTag = asyncMode === "jspi-compat" ? "jspi-compat" : "jspi";
         asyncModeObj = {
-            tag: "jspi",
+            tag: modeTag,
             val: {
                 imports: [...asyncImports],
                 exports: [...asyncExports],

@@ -81,6 +81,9 @@ world js-component-bindgen {
     sync,
     /// use JavaScript Promise Integration (JSPI)
     jspi(async-imports-exports),
+    /// use JSPI where available, with optional host-provided compat wrappers at
+    /// `globalThis["jco:compat/jspi"]` for non-JSPI runtimes.
+    jspi-compat(async-imports-exports),
   }
 
   variant wit {

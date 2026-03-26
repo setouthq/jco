@@ -92,7 +92,7 @@ program
     )
     .addOption(
         new Option("--async-mode [mode]", "EXPERIMENTAL: use async imports and exports")
-            .choices(["sync", "jspi"])
+            .choices(["sync", "jspi", "jspi-compat"])
             .preset("sync"),
     )
     .option("--async-wasi-imports", "EXPERIMENTAL: async component imports from WASI interfaces")
@@ -147,7 +147,7 @@ program
     )
     .addOption(
         new Option("--async-mode [mode]", "EXPERIMENTAL: use async imports and exports")
-            .choices(["sync", "jspi"])
+            .choices(["sync", "jspi", "jspi-compat"])
             .preset("sync"),
     )
     .option("--async-wasi-imports", "EXPERIMENTAL: async component imports from WASI interfaces")
@@ -183,7 +183,7 @@ program
     )
     .addOption(
         new Option("--async-mode [mode]", "EXPERIMENTAL: use async imports and exports")
-            .choices(["sync", "jspi"])
+            .choices(["sync", "jspi", "jspi-compat"])
             .preset("sync"),
     )
     .action(asyncAction(guestTypes));

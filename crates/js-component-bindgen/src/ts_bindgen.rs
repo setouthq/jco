@@ -97,7 +97,8 @@ pub fn ts_bindgen(
 ) -> Result<()> {
     let (async_imports, async_exports) = match opts.async_mode.clone() {
         None | Some(AsyncMode::Sync) => (Default::default(), Default::default()),
-        Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports }) => {
+        Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports })
+        | Some(AsyncMode::JavaScriptPromiseIntegrationCompat { imports, exports }) => {
             (imports.into_iter().collect(), exports.into_iter().collect())
         }
     };

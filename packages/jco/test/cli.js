@@ -156,6 +156,30 @@ suite("CLI", () => {
         assert.strictEqual(await inst.runAsync(), "called async");
     });
 
+    test("Transpile with Async Mode for JSPI compat wrappers", async () => {
+        const name = "async_call";
+        const { stderr } = await exec(
+            jcoPath,
+            "transpile",
+            `test/fixtures/components/${name}.component.wasm`,
+            `--name=${name}`,
+            "--valid-lifting-optimization",
+            "--tla-compat",
+            "--instantiation=async",
+            "--base64-cutoff=0",
+            "--async-mode=jspi-compat",
+            "--async-imports=something:test/test-interface#call-async",
+            "--async-exports=run-async",
+            "-o",
+            outDir,
+        );
+        assert.strictEqual(stderr, "");
+        const source = await readFile(`${outDir}/${name}.js`, "utf8");
+        assert.ok(source.includes("globalThis['jco:compat/jspi']"));
+        assert.ok(source.includes("const __jco_jspi_suspending"));
+        assert.ok(source.includes("const __jco_jspi_promising"));
+    });
+
     test("Transpile & Optimize & Minify", async () => {
         const name = "flavorful";
         const { stderr } = await exec(

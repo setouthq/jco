@@ -109,6 +109,10 @@ pub enum AsyncMode {
         imports: Vec<String>,
         exports: Vec<String>,
     },
+    JavaScriptPromiseIntegrationCompat {
+        imports: Vec<String>,
+        exports: Vec<String>,
+    },
 }
 
 #[derive(Default, Clone, Debug)]
@@ -213,7 +217,8 @@ pub fn transpile_bindgen(
 ) -> (Vec<String>, Vec<(String, Export)>) {
     let (async_imports, async_exports) = match opts.async_mode.clone() {
         None | Some(AsyncMode::Sync) => (Default::default(), Default::default()),
-        Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports }) => {
+        Some(AsyncMode::JavaScriptPromiseIntegration { imports, exports })
+        | Some(AsyncMode::JavaScriptPromiseIntegrationCompat { imports, exports }) => {
             (imports.into_iter().collect(), exports.into_iter().collect())
         }
     };
@@ -314,6 +319,29 @@ pub fn transpile_bindgen(
 }
 
 impl JsBindgen<'_> {
+    fn uses_jspi_compat_mode(&self) -> bool {
+        matches!(
+            &self.opts.async_mode,
+            Some(AsyncMode::JavaScriptPromiseIntegrationCompat { .. })
+        )
+    }
+
+    fn wrap_promising(&self, fn_expr: &str) -> String {
+        if self.uses_jspi_compat_mode() {
+            format!("__jco_jspi_promising({fn_expr})")
+        } else {
+            format!("WebAssembly.promising({fn_expr})")
+        }
+    }
+
+    fn wrap_suspending(&self, fn_expr: &str) -> String {
+        if self.uses_jspi_compat_mode() {
+            format!("__jco_jspi_suspending({fn_expr})")
+        } else {
+            format!("new WebAssembly.Suspending({fn_expr})")
+        }
+    }
+
     fn finish_component(
         &mut self,
         name: &str,
@@ -324,17 +352,38 @@ impl JsBindgen<'_> {
         let mut output = source::Source::default();
         let mut compilation_promises = source::Source::default();
         let mut core_exported_funcs = source::Source::default();
+        let mut jspi_compat = source::Source::default();
 
         for (core_export_fn, is_async) in self.all_core_exported_funcs.iter() {
             let local_name = self.local_names.get(core_export_fn);
             if *is_async {
                 uwriteln!(
                     core_exported_funcs,
-                    "{local_name} = WebAssembly.promising({core_export_fn});",
+                    "{local_name} = {};",
+                    self.wrap_promising(core_export_fn),
                 );
             } else {
                 uwriteln!(core_exported_funcs, "{local_name} = {core_export_fn};",);
             }
+        }
+
+        if self.uses_jspi_compat_mode() {
+            uwrite!(
+                jspi_compat,
+                "\
+                const __jco_jspi_compat = globalThis['jco:compat/jspi'];
+                const __jco_jspi_promising = (fn) => {{
+                    if (typeof WebAssembly.promising === 'function') return WebAssembly.promising(fn);
+                    if (typeof __jco_jspi_compat?.promising === 'function') return __jco_jspi_compat.promising(fn);
+                    throw new Error('JSPI is unavailable: provide globalThis[\"jco:compat/jspi\"].promising/.suspending or use --async-mode=sync');
+                }};
+                const __jco_jspi_suspending = (fn) => {{
+                    if (typeof WebAssembly.Suspending === 'function') return new WebAssembly.Suspending(fn);
+                    if (typeof __jco_jspi_compat?.suspending === 'function') return __jco_jspi_compat.suspending(fn);
+                    throw new Error('JSPI is unavailable: provide globalThis[\"jco:compat/jspi\"].promising/.suspending or use --async-mode=sync');
+                }};
+                "
+            );
         }
 
         // adds a default implementation of `getCoreModule`
@@ -400,6 +449,7 @@ impl JsBindgen<'_> {
                         {}
                         {}
                         {}
+                        {}
                 ",
                 match instantiation {
                     InstantiationMode::Async => "WebAssembly.instantiate",
@@ -407,6 +457,7 @@ impl JsBindgen<'_> {
                         "(module, importObject) => new WebAssembly.Instance(module, importObject)",
                 },
                 &js_intrinsics as &str,
+                &jspi_compat as &str,
                 &intrinsic_definitions as &str,
                 &compilation_promises as &str,
             );
@@ -488,6 +539,7 @@ impl JsBindgen<'_> {
                     {}
                     {}
                     {}
+                    {}
                     {maybe_init_export}const $init = (() => {{
                         let gen = (function* _initGenerator () {{
                             {}\
@@ -519,6 +571,7 @@ impl JsBindgen<'_> {
                     {maybe_init}\
                 ",
                 &js_intrinsics as &str,
+                &jspi_compat as &str,
                 &intrinsic_definitions as &str,
                 &self.src.js as &str,
                 &compilation_promises as &str,
@@ -1424,23 +1477,27 @@ impl<'a> Instantiator<'a, '_> {
                 let stream_write_fn = self
                     .bindgen
                     .intrinsic(Intrinsic::AsyncStream(AsyncStreamIntrinsic::StreamWrite));
+                let stream_write_bind = format!(
+                    "{stream_write_fn}.bind(
+                        null,
+                        {{
+                            componentIdx: {component_instance_id},
+                            memoryIdx: {memory_idx},
+                            getMemoryFn: () => memory{memory_idx},
+                            reallocIdx: {realloc_idx},
+                            getReallocFn: {get_realloc_fn_js},
+                            stringEncoding: {string_encoding},
+                            isAsync: {async_},
+                            streamTableIdx: {stream_table_idx},
+                        }}
+                    )",
+                );
+                let stream_write_wrapper = self.bindgen.wrap_suspending(&stream_write_bind);
 
                 uwriteln!(
                     self.src.js,
                     r#"
-                     const trampoline{i} = new WebAssembly.Suspending({stream_write_fn}.bind(
-                         null,
-                         {{
-                             componentIdx: {component_instance_id},
-                             memoryIdx: {memory_idx},
-                             getMemoryFn: () => memory{memory_idx},
-                             reallocIdx: {realloc_idx},
-                             getReallocFn: {get_realloc_fn_js},
-                             stringEncoding: {string_encoding},
-                             isAsync: {async_},
-                             streamTableIdx: {stream_table_idx},
-                         }}
-                     ));
+                     const trampoline{i} = {stream_write_wrapper};
                     "#,
                 );
             }
@@ -2584,7 +2641,7 @@ impl<'a> Instantiator<'a, '_> {
                     // Save the import for later to match it with it's lower import initializer
                     self.init_host_async_import_lookup
                         .insert(full_async_import_key.clone(), module_idx);
-                    exec_fn = format!("WebAssembly.promising({exec_fn})");
+                    exec_fn = self.bindgen.wrap_promising(&exec_fn);
                     import_js = format!(
                         "{global_lowers_class}.lookup({}, '{full_async_import_key}')?.bind(null, {exec_fn})",
                         module_idx.as_u32(),
@@ -2600,11 +2657,11 @@ impl<'a> Instantiator<'a, '_> {
                     // In this case, we know that the trampoline that eventually gets called
                     // will be an async host function (`streamWrite`/`streamRead`), which will
                     // be wrapped in `WebAssembly.Suspending` (as the terminal fn is known, no need to save it)
-                    exec_fn = format!("WebAssembly.promising({exec_fn})");
-                    import_js = format!(
-                        "new WebAssembly.Suspending({global_lowers_class}.lookup({}, '{full_async_import_key}').bind(null, {exec_fn}))",
+                    exec_fn = self.bindgen.wrap_promising(&exec_fn);
+                    import_js = self.bindgen.wrap_suspending(&format!(
+                        "{global_lowers_class}.lookup({}, '{full_async_import_key}').bind(null, {exec_fn})",
                         module_idx.as_u32(),
-                    );
+                    ));
                 }
 
                 import_js
@@ -2889,10 +2946,17 @@ impl<'a> Instantiator<'a, '_> {
                     // If an import is either an async host import (i.e. JSPI powered)
                     // or a guest async lifted import from another component,
                     // use WebAssembly.Suspending to allow suspending this component
-                    uwrite!(
-                        self.src.js,
-                        "\nconst trampoline{trampoline_idx} = new WebAssembly.Suspending(async function",
-                    );
+                    if self.bindgen.uses_jspi_compat_mode() {
+                        uwrite!(
+                            self.src.js,
+                            "\nconst trampoline{trampoline_idx} = __jco_jspi_suspending(async function",
+                        );
+                    } else {
+                        uwrite!(
+                            self.src.js,
+                            "\nconst trampoline{trampoline_idx} = new WebAssembly.Suspending(async function",
+                        );
+                    }
                 } else {
                     // If the import is not async in any way, use a regular trampoline
                     uwrite!(self.src.js, "\nfunction trampoline{trampoline_idx}");

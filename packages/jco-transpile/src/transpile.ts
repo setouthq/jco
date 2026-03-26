@@ -24,7 +24,7 @@ export type InstantiationMode = 'async' | 'sync';
 export type WITInstantiationMode = WITVariant<InstantiationMode, undefined>;
 
 /** Async mode for the component (i.e. whether to use JSPI) */
-export type AsyncMode = 'sync' | 'jspi';
+export type AsyncMode = 'sync' | 'jspi' | 'jspi-compat';
 
 /** Async mode as a WIT variant */
 export type WITAsyncMode = WITVariant<AsyncMode, { imports: string[]; exports: string[] }>;
@@ -64,7 +64,7 @@ export interface TranspilationOptions {
     /**
      * Imports that should be treated as asynchronous *host side* functions
      *
-     * This option works in conjunction with `asyncMode` set to `'jspi'`
+     * This option works in conjunction with `asyncMode` set to `'jspi'` or `'jspi-compat'`
      */
     asyncImports?: string[];
 
@@ -72,7 +72,7 @@ export interface TranspilationOptions {
      * Exports that should be treated as asynchronous Wasm functions to the Host that
      * calls them.
      *
-     * This option works in conjunction with `asyncMode` set to `'jspi'`
+     * This option works in conjunction with `asyncMode` set to `'jspi'` or `'jspi-compat'`
      */
     asyncExports?: string[];
 

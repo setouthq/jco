@@ -53,7 +53,7 @@ Options include:
 * `--tracing`: Emit tracing calls for all function entry and exits.
 * `--no-namespaced-exports`: Removes exports of the type `test as "test:flavorful/test"` which are not compatible with typescript
 
-* `--async-mode [mode]`: EXPERIMENTAL: For the component imports and exports, functions and methods on resources can be specified as `async`. The only option is `jspi` (JavaScript Promise Integration).
+* `--async-mode [mode]`: EXPERIMENTAL: For the component imports and exports, functions and methods on resources can be specified as `async`. Supported options are `jspi` and `jspi-compat` (which allows fallback wrappers via `globalThis["jco:compat/jspi"]`).
 * `--async-imports <imports...>`: EXPERIMENTAL: Specify the component imports as `async`. Used with `--async-mode`.
 * `--async-exports <exports...>`: EXPERIMENTAL: Specify the component exports as `async`. Used with `--async-mode`.
 
@@ -288,4 +288,3 @@ export function instantiate(
 ```
 
 Where instead of promises, all functions are synchronous.
-
