@@ -1,6 +1,6 @@
 import { normalize, resolve, sep, dirname } from "node:path";
 import { tmpdir } from "node:os";
-import { readFile, writeFile, rm, mkdtemp, mkdir, stat } from "node:fs/promises";
+import { readFile, writeFile, rm, mkdtemp, mkdir, stat, open } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { argv0 } from "node:process";
 import { platform } from "node:process";
@@ -143,7 +143,8 @@ export async function spawnIOTmp(cmd, inputWasmBytes, args) {
 
         await writeFile(inFile, inputWasmBytes);
 
-        const cp = spawn(argv0, [cmd, inFile, ...args, outFile], {
+        const invocation = await transformProgramInvocation(cmd, [inFile, ...args, outFile]);
+        const cp = spawn(invocation.cmd, invocation.args, {
             stdio: "pipe",
         });
 
@@ -168,6 +169,24 @@ export async function spawnIOTmp(cmd, inputWasmBytes, args) {
     } finally {
         await rm(tmpDir, { recursive: true });
     }
+}
+
+async function transformProgramInvocation(cmd, args) {
+    let file;
+    try {
+        file = await open(cmd, "r");
+        const bytes = Buffer.alloc(256);
+        const { bytesRead } = await file.read(bytes, 0, bytes.length, 0);
+        const firstLine = bytes.subarray(0, bytesRead).toString("utf8").split(/\r?\n/, 1)[0];
+        if (firstLine.startsWith("#!") && /\bnode\b/.test(firstLine)) {
+            return { cmd: argv0, args: [cmd, ...args] };
+        }
+    } catch {
+        // If we cannot inspect the command, let spawn report the real error.
+    } finally {
+        await file?.close();
+    }
+    return { cmd, args };
 }
 
 /**
