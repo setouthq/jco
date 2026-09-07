@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5bfb50bc.js";
+            window.path_to_searchindex_js = "searchindex-2c51b535.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-69241bbd.js"></script>
+        <script src="toc-b969895d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -241,7 +241,22 @@ runtime usage. This shim layer supports both Node.js and browsers.</p>
 <p><code>--valid-lifting-optimization</code>: Internal validations are removed assuming that core Wasm binaries are valid components, providing a minor output size saving.</p>
 </li>
 <li>
+<p><code>--flags-as-bigint</code>: Represents WIT flags as <code>bigint</code> values and exports named flag constants. By default, flags remain objects of booleans for backwards compatibility.</p>
+</li>
+<li>
+<p><code>--variants-inline-cases</code>: Inlines WIT variant cases in their discriminated unions instead of exporting a named interface for every case. The named interfaces remain the default for backwards compatibility.</p>
+</li>
+<li>
+<p><code>--use-namespace-objects</code>: Exports namespace objects for WIT enums, flags, and variants. This implies <code>--flags-as-bigint</code> and cannot be combined with <code>--variants-inline-cases</code>.</p>
+</li>
+<li>
+<p><code>--enum-values-screaming-snake-case</code>: Represents WIT enum values as <code>SCREAMING_SNAKE_CASE</code> strings instead of their original kebab-case names.</p>
+</li>
+<li>
 <p><code>--tracing</code>: Emit tracing calls for all function entry and exits.</p>
+</li>
+<li>
+<p><code>--no-component-error-wrapping</code>: Throw the lifted error payload directly for a top-level <code>result::err</code> instead of wrapping it in a generated <code>ComponentError</code>. Jco preserves wrapping by default for compatibility.</p>
 </li>
 <li>
 <p><code>--no-namespaced-exports</code>: Removes exports of the type <code>test as "test:flavorful/test"</code> which are not compatible with typescript</p>
@@ -323,7 +338,8 @@ feature to stability.</p>
 </code></pre>
 <p>For all subsystems - <code>cli</code>, <code>clocks</code>, <code>filesystem</code>, <code>http</code>, <code>io</code>, <code>random</code> and <code>sockets</code>.</p>
 <p>To disable this automatic WASI handling the <code>--no-wasi-shim</code> flag can be provided and WASI will be treated like any other import without special handling.</p>
-<p>Note that browser support for WASI is currently experimental.</p>
+<p>Browser WASI support is subject to web-platform capability limitations; some interfaces require
+application-provided adapters.</p>
 <h3 id="interface-implementation-example"><a class="header" href="#interface-implementation-example">Interface Implementation Example</a></h3>
 <p>Here’s an example of implementing a custom WIT interface in JavaScript:</p>
 <p>example.wit</p>
@@ -372,7 +388,7 @@ export { test }
 </blockquote>
 <h2 id="wasi-proposals"><a class="header" href="#wasi-proposals">WASI Proposals</a></h2>
 <p><strong>Jco will always take PRs to support all open WASI proposals.</strong></p>
-<p>These PRs can be implemented by extending the <a href="https://github.com/bytecodealliance/jco/blob/main/src/cmd/transpile.js#L110">default map configuration provided by Jco</a> to support the new <code>--map wasi:subsytem/*=shimpkg/subsystem#*</code> for the WASI subsystem being implemented.</p>
+<p>These PRs can be implemented by extending the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco/src/cmd/transpile.ts">default map configuration provided by Jco</a> to support the new <code>--map wasi:subsytem/*=shimpkg/subsystem#*</code> for the WASI subsystem being implemented.</p>
 <blockquote>
 <p><code>shimpkg</code> in the above refers to a published npm package implementation to install per JS ecosystem conventions. This way, polyfill packages can be published to npm.</p>
 </blockquote>
@@ -411,7 +427,7 @@ export { test }
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="introduction.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="creating-new-js-components.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -425,7 +441,7 @@ export { test }
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="introduction.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="creating-new-js-components.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

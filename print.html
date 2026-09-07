@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-5bfb50bc.js";
+            window.path_to_searchindex_js = "searchindex-2c51b535.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-69241bbd.js"></script>
+        <script src="toc-b969895d.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,7 +183,7 @@
 <h2 id="features"><a class="header" href="#features">Features</a></h2>
 <ul>
 <li><a href="#transpiling">Transpiling</a> Wasm Component binaries into <a href="https://nodejs.org/api/esm.html#modules-ecmascript-modules">ECMAScript modules</a> that can run in any JavaScript environment.</li>
-<li>WASI Preview2 support in Node.js &amp; browsers (experimental).</li>
+<li>WASI Preview2 support in Node.js &amp; browsers.</li>
 <li>Component builds of Wasm Tools helpers, available for use as a library or CLI commands for use in native JS environments</li>
 <li>Optimization helper for Components via Binaryen.</li>
 <li><code>componentize</code> command to easily create components written in JavaScript (wrapper of <a href="https://github.com/bytecodealliance/ComponentizeJS">ComponentizeJS</a>).</li>
@@ -195,6 +195,140 @@
 <p>To contribute to the codebase of the project, refer to the <a href="#contributing-to-the-codebase">Contributor guide</a>.</p>
 <p>To contribute to the documentation, refer to the <a href="#contributing-to-docs">Contributor guide</a>.</p>
 <p>If you find a mistake, omission, ambiguity, or other problem, please let us know via <a href="https://github.com/bytecodealliance/jco/issues">GitHub issues</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="creating-new-javascript-and-typescript-components"><a class="header" href="#creating-new-javascript-and-typescript-components">Creating new JavaScript and TypeScript components</a></h1>
+<p>Jco exposes <a href="https://github.com/bytecodealliance/componentize-js"><code>componentize-js</code></a> and <a href="https://github.com/andreiltd/componentize-qjs"><code>componentize-qjs</code></a> to make it easy to build components
+from JavaScript or TypeScript ES module source code.</p>
+<h2 id="scaffold-a-project-from-wit"><a class="header" href="#scaffold-a-project-from-wit">Scaffold a project from WIT</a></h2>
+<p>The quickest way to start a new component is with <code>jco scaffold</code>.</p>
+<p><code>jco scaffold</code> uses an existing WIT package file or directory to produce a JS component project that builds for
+NodeJS or the Web, including typescript declarations and an implementation skeleton.</p>
+<p>To use <code>jco scaffold</code>, simply name the folder and point at the WIT directory:</p>
+<pre><code class="language-console">jco scaffold hello-component --wit path/to/wit
+</code></pre>
+<p>Jco also bundles official WASI WIT packages for three common starting points:</p>
+<pre><code class="language-console">jco scaffold my-command --wit builtin:wasi-command
+jco scaffold my-http-service --wit builtin:wasi-proxy
+jco scaffold my-reactor --wit builtin:wasi-reactor
+</code></pre>
+<p>Without a version suffix these select WASI 0.3.0. To target the latest bundled WASI 0.2 release instead, use
+<code>@0.2.x</code> (currently 0.2.12):</p>
+<pre><code class="language-console">jco scaffold my-command --wit builtin:wasi-command@0.2.x
+</code></pre>
+<p>The command and reactor aliases select the <code>wasi:cli/command</code> and <code>wasi:cli/imports</code> worlds. The proxy alias selects
+<code>wasi:http/service</code> in WASI 0.3 and <code>wasi:http/proxy</code> in WASI 0.2. Jco copies the selected snapshot into the generated
+project’s <code>wit/</code> directory, so this workflow does not require a registry client or network access.</p>
+<p>After runnig this command you can enter the folder and build the project:</p>
+<pre><code class="language-console">cd hello-component
+pnpm install
+pnpm check
+pnpm test
+pnpm build
+</code></pre>
+<p>By default Typescript and <code>pnpm</code> are used, but you may use JS and other package managers if desired:</p>
+<pre><code class="language-console">jco scaffold hello-js \
+    --wit path/to/world.wit \
+    --language javascript \
+    --package-manager npm
+</code></pre>
+<p>If your WIT package contains one world, Jco selects it automatically. If it contains multiple worlds, use the <code>--world</code>
+option to specify which one you’d like to target:</p>
+<pre><code class="language-console">jco scaffold hello-component \
+    --wit path/to/wit \
+    --world example:hello/app
+</code></pre>
+<p>By default, the scaffold checks and builds both Node.js and web targets. To build for only one target, you can use the
+<code>--target</code> option. Note that the option can be repeated (this has the same effect as not specifying it):</p>
+<pre><code class="language-console">jco scaffold hello-node --wit path/to/wit --target nodejs
+jco scaffold hello-web --wit path/to/wit --target web
+jco scaffold hello-both --wit path/to/wit --target nodejs --target web
+</code></pre>
+<p>Multi-target projects have some shared files (<code>tsconfig.json</code>) but also platform specific files (e.g. <code>tsconfig.nodejs.json</code>),
+with differing Rolldown configurations and scripts available in <code>package.json</code> for building (e.g. <code>build:nodejs</code> vs <code>build:web</code>).</p>
+<p>A <code>README.md</code> will be generated which records the selected world and package-manager commands.</p>
+<p>To scaffold the other side of the component boundary, use <code>--host</code>. This generates a host plugin whose default export
+is an imports object ready to pass to the component’s <code>instantiate</code> function:</p>
+<pre><code class="language-console">jco scaffold hello-host --wit path/to/wit --world example:hello/app --host
+</code></pre>
+<p>The regular scaffold implements the world’s exports in <code>src/component.ts</code>; the host scaffold implements its imports
+in <code>src/plugin.ts</code>. This makes it possible to generate both sides from the same WIT world.</p>
+<p>Replace TODO bodies in generated files (<code>src/component.{js,ts}</code>), run <code>pnpm types</code> (or <code>npm run types</code>) after changing the
+copied <code>wit/</code> package, and use <code>pnpm check</code>, <code>pnpm test</code>, and <code>pnpm build</code> throughout development.</p>
+<h2 id="build-source-directly"><a class="header" href="#build-source-directly">Build source directly</a></h2>
+<p>Building a JavaScript component is as easy as calling <code>jco componentize</code>, with a few options:</p>
+<pre><code class="language-console">jco componentize -w wit -o dist/component.wasm component.js
+</code></pre>
+<p>StarlingMonkey is the default backend, but you can use [<code>componentize-qjs</code>][qjs] which is powered by <a href="https://github.com/quickjs-ng/quickjs"><code>quickjs-ng</code></a> by passing <code>--backend quickjs</code> or <code>--backend qjs</code>:</p>
+<pre><code class="language-console">jco componentize --backend qjs -w wit -o dist/component.wasm component.js
+</code></pre>
+<p>The StarlingMonkey backend also accepts the aliases <code>starlingmonkey</code> and <code>sm</code>. Note that <code>--engine &lt;path&gt;</code>
+allows supplying a a custom StarlingMonkey build and cannot be combined with the <code>componentize-qjs</code> backend.</p>
+<p>TypeScript entry modules are transformed and bundled automatically:</p>
+<pre><code class="language-console">jco componentize -w wit -o dist/component.wasm component.ts
+</code></pre>
+<p>Jco uses Rolldown’s native TypeScript support to erase type syntax. This does not perform semantic type
+checking; run <code>tsc --noEmit</code> separately when type checking is part of your build. TypeScript component
+projects can import local modules and npm dependencies, and Jco discovers the nearest <code>tsconfig.json</code>
+from the entry project.</p>
+<p>There are many examples in the <a href="https://github.com/bytecodealliance/jco/tree/main/examples/components">Jco component examples folder</a></p>
+<h2 id="bundling"><a class="header" href="#bundling">Bundling</a></h2>
+<p>By default, Jco passes a JavaScript source module directly to the selected componentization backend with no
+intermediate processing. TypeScript entry modules are always bundled so the backend receives generated JavaScript.</p>
+<p>Use <code>--bundle</code> to bundle the entry module and its local or npm package dependencies before componentization.
+Package resolution starts from the entry module’s project, and <code>wasi:*</code> imports remain external so they can
+be matched to component capabilities.</p>
+<p>Passing <code>--bundle</code> for a TypeScript entry is supported but unnecessary.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Rolldown automatically treats unresolved imports (e.g. <code>wasi:http</code>, which is not a traditional import)
+as external, and prints warnings for imports it deems missing.
+By default we mark <code>wasi:*</code> imports as external, but in a future release automatic detection of import/export
+interfaces will mark all expected imports as well.</p>
+</blockquote>
+<p>The bundle itself is generated in memory as a single ES module:</p>
+<pre><code class="language-shell">jco componentize app.js --bundle --wit wit -o component.wasm
+</code></pre>
+<h3 id="customizing-bundle-configuration"><a class="header" href="#customizing-bundle-configuration">Customizing bundle configuration</a></h3>
+<p>If you need to configure the Rolldown-generated bundle and do some processing on top of the default configuration,
+use <code>--bundle-config &lt;path&gt;</code> to merge a <a href="https://rolldown.rs/apis/cli#configuration-files">Rolldown configuration module</a>. JavaScript entries
+must also specify <code>--bundle</code>; TypeScript entries bundle automatically and do not need the redundant flag.</p>
+<p>The module can export a configuration object created with Rolldown’s <code>defineConfig</code> helper:</p>
+<pre><code class="language-js">// rolldown.config.mjs
+import { defineConfig } from 'rolldown';
+
+export default defineConfig({
+    resolve: {
+        alias: {
+            // For example, if you wanted to hard-code/mock a certain import
+            'virtual:config': './src/config.js',
+        },
+    },
+    transform: {
+        define: {
+            // For example, if you wanted to specify a build-time transform
+            __BUILD_MODE__: JSON.stringify('component'),
+        },
+    },
+});
+</code></pre>
+<pre><code class="language-console">jco componentize app.js --bundle --bundle-config rolldown.config.mjs --wit wit -o component.wasm
+</code></pre>
+<p><code>jco componentize</code> will merge the following configurations:</p>
+<ul>
+<li>plugins</li>
+<li>aliases</li>
+<li>external rules</li>
+<li>transforms</li>
+<li>output customization</li>
+</ul>
+<p>Other settings will remain fixed/overriden by the built-in configuration to Jco where necessary to
+ensure a component is built properly.</p>
+<p>Providing configuration functions in your supplemental config files is supported (<code>{ bundle: true }</code>
+will be provided as an input). Configuration arrays and configuration files that produce multiple outputs
+will be rejected.</p>
+<p>Rolldown uses the nearest <code>tsconfig.json</code> for TypeScript entries unless the supplemental configuration provides
+an explicit <code>tsconfig</code> setting. TSX follows the JSX mode and runtime configured by that project. Any JSX runtime
+introduced by the transform must be resolvable and compatible with the component environment.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="transpiling"><a class="header" href="#transpiling">Transpiling</a></h1>
 <p>Components can be transpiled in two separate modes:</p>
@@ -257,7 +391,22 @@ runtime usage. This shim layer supports both Node.js and browsers.</p>
 <p><code>--valid-lifting-optimization</code>: Internal validations are removed assuming that core Wasm binaries are valid components, providing a minor output size saving.</p>
 </li>
 <li>
+<p><code>--flags-as-bigint</code>: Represents WIT flags as <code>bigint</code> values and exports named flag constants. By default, flags remain objects of booleans for backwards compatibility.</p>
+</li>
+<li>
+<p><code>--variants-inline-cases</code>: Inlines WIT variant cases in their discriminated unions instead of exporting a named interface for every case. The named interfaces remain the default for backwards compatibility.</p>
+</li>
+<li>
+<p><code>--use-namespace-objects</code>: Exports namespace objects for WIT enums, flags, and variants. This implies <code>--flags-as-bigint</code> and cannot be combined with <code>--variants-inline-cases</code>.</p>
+</li>
+<li>
+<p><code>--enum-values-screaming-snake-case</code>: Represents WIT enum values as <code>SCREAMING_SNAKE_CASE</code> strings instead of their original kebab-case names.</p>
+</li>
+<li>
 <p><code>--tracing</code>: Emit tracing calls for all function entry and exits.</p>
+</li>
+<li>
+<p><code>--no-component-error-wrapping</code>: Throw the lifted error payload directly for a top-level <code>result::err</code> instead of wrapping it in a generated <code>ComponentError</code>. Jco preserves wrapping by default for compatibility.</p>
 </li>
 <li>
 <p><code>--no-namespaced-exports</code>: Removes exports of the type <code>test as "test:flavorful/test"</code> which are not compatible with typescript</p>
@@ -339,7 +488,8 @@ feature to stability.</p>
 </code></pre>
 <p>For all subsystems - <code>cli</code>, <code>clocks</code>, <code>filesystem</code>, <code>http</code>, <code>io</code>, <code>random</code> and <code>sockets</code>.</p>
 <p>To disable this automatic WASI handling the <code>--no-wasi-shim</code> flag can be provided and WASI will be treated like any other import without special handling.</p>
-<p>Note that browser support for WASI is currently experimental.</p>
+<p>Browser WASI support is subject to web-platform capability limitations; some interfaces require
+application-provided adapters.</p>
 <h3 id="interface-implementation-example"><a class="header" href="#interface-implementation-example">Interface Implementation Example</a></h3>
 <p>Here’s an example of implementing a custom WIT interface in JavaScript:</p>
 <p>example.wit</p>
@@ -388,7 +538,7 @@ export { test }
 </blockquote>
 <h2 id="wasi-proposals"><a class="header" href="#wasi-proposals">WASI Proposals</a></h2>
 <p><strong>Jco will always take PRs to support all open WASI proposals.</strong></p>
-<p>These PRs can be implemented by extending the <a href="https://github.com/bytecodealliance/jco/blob/main/src/cmd/transpile.js#L110">default map configuration provided by Jco</a> to support the new <code>--map wasi:subsytem/*=shimpkg/subsystem#*</code> for the WASI subsystem being implemented.</p>
+<p>These PRs can be implemented by extending the <a href="https://github.com/bytecodealliance/jco/blob/main/packages/jco/src/cmd/transpile.ts">default map configuration provided by Jco</a> to support the new <code>--map wasi:subsytem/*=shimpkg/subsystem#*</code> for the WASI subsystem being implemented.</p>
 <blockquote>
 <p><code>shimpkg</code> in the above refers to a published npm package implementation to install per JS ecosystem conventions. This way, polyfill packages can be published to npm.</p>
 </blockquote>
@@ -430,23 +580,23 @@ export { test }
 <p>To demonstrate a full end-to-end component, we can create a JavaScript component embedding Spidermnokey then run it in JavaScript.</p>
 <h3 id="installing-jco"><a class="header" href="#installing-jco">Installing Jco</a></h3>
 <p>Either install Jco globally:</p>
-<pre><code class="language-shell">$ npm install -g @bytecodealliance/jco
+<pre><code class="language-shell">$ pnpm install -g @bytecodealliance/jco
 $ jco --version
 1.0.3
 </code></pre>
-<p>Or install it locally and use <code>npx</code> to run it:</p>
-<pre><code class="language-shell">$ npm install @bytecodealliance/jco
-$ npx jco --version
+<p>Or install it locally and use <code>pnpx</code> to run it:</p>
+<pre><code class="language-shell">$ pnpm install @bytecodealliance/jco
+$ pnpm exec jco --version
 1.0.3
 </code></pre>
 <p>Local usage can be preferable to ensure the project is reproducible and self-contained, but requires
 replacing all <code>jco</code> shell calls in the following example with either <code>./node_modules/.bin/jco</code> or <code>npx jco</code>.</p>
 <h3 id="installing-componentizejs"><a class="header" href="#installing-componentizejs">Installing ComponentizeJS</a></h3>
 <p>To use ComponentizeJS, it must be separately installed, globally or locally depending on whether Jco was installed globally or locally. Globally:</p>
-<pre><code class="language-shell">$ npm install -g @bytecodealliance/componentize-js
+<pre><code class="language-shell">$ pnpm install -g @bytecodealliance/componentize-js
 </code></pre>
 <p>Or locally:</p>
-<pre><code class="language-shell">$ npm install @bytecodealliance/componentize-js
+<pre><code class="language-shell">$ pnpm install @bytecodealliance/componentize-js
 </code></pre>
 <p>Now the <code>jco componentize</code> command will be ready to use.</p>
 <h3 id="creating-a-component-with-componentizejs"><a class="header" href="#creating-a-component-with-componentizejs">Creating a Component with ComponentizeJS</a></h3>
@@ -559,6 +709,102 @@ console.log(cow.say('Hello Wasm Components!', 'owl'));
 <pre><code class="language-html">&lt;script type="module" src="test.js"&gt;&lt;/script&gt;
 </code></pre>
 <p>There are a number of custom transpilation options available, detailed in the <a href="https://github.com/bytecodealliance/jco?tab=readme-ov-file#api">API section</a>.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="development-use-jco-serve"><a class="header" href="#development-use-jco-serve">Development-use <code>jco serve</code></a></h1>
+<p><code>jco serve</code> is a convenient development utility for running Preview 2 HTTP components (in particular
+components that export the <code>wasi:http/incoming-handler</code> interface) in Node.js.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p><code>jco serve</code> is intended for development and testing only.</p>
+<p>It is not production ready, and these benchmarks should not be
+interpreted as production deployment guidance.</p>
+<p><code>jco serve</code> does not yet support Preview 3 HTTP components.</p>
+</blockquote>
+<h2 id="caveats"><a class="header" href="#caveats">Caveats</a></h2>
+<p>Given the “for development” development nature of <code>jco serve</code>, this benchmark measures Jco’s
+Node.js development server, not the general performance of Preview 2 HTTP components.</p>
+<p>A production deployment would typically use <a href="https://wasmtime.dev">Wasmtime</a> or another production-oriented
+component runtime, which is substantially more efficient than <code>jco serve</code>.</p>
+<p>Performance depends on the component, generated bindings, JavaScript runtime, hardware, and workload.
+Measurements from one application or machine should not be treated as production capacity estimates.
+Use this benchmark to compare development-server configurations rather than to estimate production
+capacity.</p>
+<h2 id="request-isolation"><a class="header" href="#request-isolation">Request isolation</a></h2>
+<p>By default, <code>jco serve</code> reuses a single instantiated component across requests.</p>
+<p>The <code>--isolate-requests=instance</code> argument introduces a light (and permeable) layer of isolation:
+a fresh component instance while retaining the same JavaScript isolate and module cache.</p>
+<p>The stronger <code>--isolate-requests=worker</code> mode creates a worker thread with a separate V8
+isolate and module cache for every request.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>The <code>--isolate-requests</code> option selects worker isolation by default</p>
+</blockquote>
+<h3 id="worker-mode-efficiency"><a class="header" href="#worker-mode-efficiency">Worker mode efficiency</a></h3>
+<p>Workers are one-shot: each handles exactly one request and is then terminated and replaced, so
+prewarming does not reuse JavaScript globals or module caches across requests.</p>
+<p>As the cost of isolated workers is quite high, Worker mode maintains a pool of 50 prewarmed workers by default.</p>
+<p>The capacity can be adjusted with <code>--isolate-worker-pool-size</code>. Larger pools can hide worker
+startup latency during bursts, at the cost of higher server startup time and memory use.</p>
+<h2 id="running-the-benchmark"><a class="header" href="#running-the-benchmark">Running the benchmark</a></h2>
+<p>Jco includes an opt-in end-to-end benchmark that compares both isolation modes with a shared
+component and a native Node.js HTTP handler:</p>
+<pre><code class="language-console">pnpm --filter @bytecodealliance/jco bench:serve-isolation
+</code></pre>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>The benchmark is not part of the normal test suite.</p>
+</blockquote>
+<p>The <code>serve-isolation</code> benchmark suite builds a minimal HTTP component, starts a real
+NodeJS server for each mode, and makes sequential requests to expose per-request overhead. It reports
+requests per second and mean, median, and p95 latency.</p>
+<p>By default, each mode receives 100 warmup requests followed by 10,000 measured requests.</p>
+<p>Worker isolation intentionally creates a worker for every request, so a complete default run can take
+a long time.</p>
+<p>Based on the reference result below, benchmarking all three worker pool sizes may take a while.
+A smaller smoke run can be requested before committing to the full benchmark:</p>
+<pre><code class="language-console">JCO_SERVE_BENCH_WARMUP=5 \
+JCO_SERVE_BENCH_REQUESTS=30 \
+pnpm --filter @bytecodealliance/jco bench:serve-isolation
+</code></pre>
+<p>The reference result recorded below can be reproduced with its original sample sizes:</p>
+<pre><code class="language-console">JCO_SERVE_BENCH_WARMUP=10 \
+JCO_SERVE_BENCH_REQUESTS=100 \
+pnpm --filter @bytecodealliance/jco bench:serve-isolation
+</code></pre>
+<p>Componentization is deliberately excluded from the timed measurements. Because building the fixture
+can still make repeated benchmark runs inconvenient, the generated component can be retained and
+reused:</p>
+<pre><code class="language-console">JCO_SERVE_BENCH_COMPONENT_OUT=/tmp/jco-serve-benchmark.wasm \
+pnpm --filter @bytecodealliance/jco bench:serve-isolation
+
+JCO_SERVE_BENCH_COMPONENT=/tmp/jco-serve-benchmark.wasm \
+pnpm --filter @bytecodealliance/jco bench:serve-isolation
+</code></pre>
+<h3 id="reference-result"><a class="header" href="#reference-result">Reference result</a></h3>
+<p>Using Node.js 24.19.0 on a 6-vCPU Intel Xeon 2.60 GHz virtual machine, the benchmark made 10 warmup requests
+followed by 100 measured sequential requests per mode:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mode</th><th style="text-align: right">Requests/s</th><th style="text-align: right">Mean latency</th><th style="text-align: right">Median latency</th><th style="text-align: right">p95 latency</th></tr>
+</thead>
+<tbody>
+<tr><td>Native <code>node:http</code></td><td style="text-align: right">598.13</td><td style="text-align: right">1.67 ms</td><td style="text-align: right">1.69 ms</td><td style="text-align: right">2.03 ms</td></tr>
+<tr><td>Shared component</td><td style="text-align: right">225.07</td><td style="text-align: right">4.44 ms</td><td style="text-align: right">4.31 ms</td><td style="text-align: right">5.40 ms</td></tr>
+<tr><td>Instance isolation</td><td style="text-align: right">22.88</td><td style="text-align: right">43.71 ms</td><td style="text-align: right">43.24 ms</td><td style="text-align: right">47.59 ms</td></tr>
+<tr><td>Worker, pool size 1</td><td style="text-align: right">4.15</td><td style="text-align: right">240.95 ms</td><td style="text-align: right">239.36 ms</td><td style="text-align: right">274.28 ms</td></tr>
+<tr><td>Worker, pool size 50</td><td style="text-align: right">13.55</td><td style="text-align: right">73.82 ms</td><td style="text-align: right">70.14 ms</td><td style="text-align: right">100.00 ms</td></tr>
+<tr><td>Worker, pool size 100</td><td style="text-align: right">14.78</td><td style="text-align: right">67.66 ms</td><td style="text-align: right">65.14 ms</td><td style="text-align: right">95.25 ms</td></tr>
+</tbody>
+</table>
+</div>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>The performance ratios here are likely more improtant than the absoltue numbers.</p>
+</blockquote>
+<p>This result illustrates the relative cost of the isolation mechanisms for a minimal component.</p>
+<p>A larger component, concurrent traffic, different response sizes, pool utilization, or another Node.js
+version can change both the absolute results and the ratios between modes.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="host-bindings"><a class="header" href="#host-bindings">Host Bindings</a></h1>
 <p>The default mode for host bindings in JS hosts in Jco is through the high-level JS-based bindgen.</p>
@@ -713,6 +959,36 @@ and <a href="https://www.typescriptlang.org/">Typescript</a> (if dealing with <c
 </tbody>
 </table>
 </div>
+<h2 id="enums-enum"><a class="header" href="#enums-enum">Enums (<code>enum</code>)</a></h2>
+<p>Jco represents a WIT enum as a union of string literals. By default, the strings preserve the WIT case names:</p>
+<pre><code class="language-wit">enum status { request-pending, request-complete }
+</code></pre>
+<pre><code class="language-ts">export type Status = 'request-pending' | 'request-complete';
+</code></pre>
+<p>Pass <code>--enum-values-screaming-snake-case</code> to use <code>SCREAMING_SNAKE_CASE</code> values at the JavaScript boundary and in generated
+declarations:</p>
+<pre><code class="language-ts">export type Status = 'REQUEST_PENDING' | 'REQUEST_COMPLETE';
+</code></pre>
+<p>The option affects both values passed into a component and values returned from it. It also works with
+<code>--use-namespace-objects</code>; in that mode, for example, <code>Status.RequestPending</code> has the value <code>'REQUEST_PENDING'</code>.</p>
+<h2 id="namespace-objects"><a class="header" href="#namespace-objects">Namespace objects</a></h2>
+<p>WIT enums and variants are represented as TypeScript types by default, so they do not provide JavaScript values for
+constructing cases. Pass <code>--use-namespace-objects</code> to <code>jco transpile</code> to generate namespace objects for enums, flags,
+and variants. The same option on <code>jco types</code> and <code>jco guest-types</code> generates matching declarations.</p>
+<p>For example, given these WIT types:</p>
+<pre><code class="language-wit">enum direction { north, south }
+flags permissions { read, write }
+variant request { open(string), close }
+</code></pre>
+<p>an exported interface provides values like:</p>
+<pre><code class="language-js">api.Direction.North; // 'north'
+api.Permissions.Read | api.Permissions.Write; // 3n
+api.Request.Open('/tmp/file'); // { tag: 'open', val: '/tmp/file' }
+api.Request.Close(); // { tag: 'close' }
+</code></pre>
+<p>The namespace objects are frozen. Aliases of the same WIT type share the same object. Since flag namespace values are
+bit masks, this option implies <code>--flags-as-bigint</code>. It cannot be combined with <code>--variants-inline-cases</code>, and remains
+disabled by default to preserve existing generated APIs.</p>
 <h2 id="variants-variant"><a class="header" href="#variants-variant">Variants (<code>variant</code>)</a></h2>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
@@ -758,6 +1034,13 @@ Alternative variant members may hold <em>different</em> types to represent diffe
 <p>You can work around this limitation of variants by having the contained type be a <em>tuple</em>,
 (e.g. <code>tuple&lt;string, u32, string&gt;</code>), or using a named record as the related data.</p>
 </blockquote>
+<p>By default, generated TypeScript declarations export a named interface for each variant case. Pass
+<code>--variants-inline-cases</code> to <code>jco transpile</code>, <code>jco types</code>, or <code>jco guest-types</code> to emit the cases directly in the
+discriminated union instead:</p>
+<pre><code class="language-ts">export type Filter = { tag: 'all' } | { tag: 'none' } | { tag: 'some'; val: string[] };
+</code></pre>
+<p>Inlining prevents a generated case name such as <code>OperationCreate</code> from colliding with a WIT record named
+<code>operation-create</code>. The option is disabled by default because existing code may import the named case interfaces.</p>
 <h2 id="records-record"><a class="header" href="#records-record">Records (<code>record</code>)</a></h2>
 <h3 id="wit-syntax-1"><a class="header" href="#wit-syntax-1">WIT Syntax</a></h3>
 <pre><code class="language-wit">record person {
@@ -770,9 +1053,9 @@ Alternative variant members may hold <em>different</em> types to represent diffe
 <p>Jco represents records as the <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object">Javascript Object basic data type</a>:</p>
 <p>Given the WIT record above, you can expect to deal with an object similar to the following Typescript:</p>
 <pre><code class="language-ts">interface Person {
-  person: string;
-  age: number;
-  favoriteColor?: number;
+    person: string;
+    age: number;
+    favoriteColor?: number;
 }
 </code></pre>
 <blockquote class="blockquote-tag blockquote-tag-note">
@@ -815,8 +1098,10 @@ doubly-nested (or more) <code>option</code>s are encoded with the object encodin
 </code></pre>
 <p>An implementation of the function <code>optional.f</code> would look like the following Typescript:</p>
 <pre><code class="language-ts">function f(n?: number): string {
-  if (n === undefined) { return "no n provided"; }
-  return "n was provided";
+    if (n === undefined) {
+        return 'no n provided';
+    }
+    return 'n was provided';
 }
 </code></pre>
 <h2 id="result-result"><a class="header" href="#result-result">Result (<code>result</code>)</a></h2>
@@ -841,9 +1126,9 @@ the <code>result</code> is used, Jco adheres to that representations.</p>
 <pre><code class="language-js">function addOverflow(lhs, rhs) {
     let sum = lhs + rhs;
     if (Nan.isNan(sum)) {
-      throw "ERROR: addition produced non-number value";
+        throw 'ERROR: addition produced non-number value';
     } else if (sum &gt; 4294967295) {
-      throw "ERROR: u32 overflow";
+        throw 'ERROR: u32 overflow';
     }
     return sum;
 }
@@ -861,6 +1146,10 @@ that would <em>not</em> fit in a <code>u32</code> (unsigned 32 bit integer) via 
 <h3 id="results-in-context-function-return-values"><a class="header" href="#results-in-context-function-return-values"><code>result</code>s in context: Function return values</a></h3>
 <p>When a result is returned directly from a function, any thrown error of the function is treated as the result error type,
 while any direct return value is treated as the result success type.</p>
+<p>For guest exports, <code>@bytecodealliance/jco-transpile</code> throws the lifted error payload directly by default. The <code>jco</code>
+API and CLI preserve the historical behavior of wrapping that value in an <code>Error</code> with a <code>payload</code> property. Pass
+<code>noComponentErrorWrapping: true</code> to the API, or <code>--no-component-error-wrapping</code> to the CLI, to make <code>jco</code> throw the
+payload directly. Pass <code>noComponentErrorWrapping: false</code> to <code>jco-transpile</code> to request the compatibility wrapper.</p>
 <p>Consider the following interface:</p>
 <pre><code class="language-wit">interface fallible {
     f: func(n: u32) -&gt; result&lt;string, string&gt;;
@@ -868,8 +1157,10 @@ while any direct return value is treated as the result success type.</p>
 </code></pre>
 <p>An implementation of the function <code>fallible.f</code> would look like the following Typescript:</p>
 <pre><code class="language-ts">function f(n: number): string {
-  if (n == 42) { return "correct"; }
-  throw "not correct";
+    if (n == 42) {
+        return 'correct';
+    }
+    throw 'not correct';
 }
 </code></pre>
 <h3 id="results-in-context-container-types-record-optional-etc"><a class="header" href="#results-in-context-container-types-record-optional-etc"><code>result</code>s in context: Container types (<code>record</code>, <code>optional</code>, etc)</a></h3>
@@ -907,9 +1198,9 @@ interface only-throws {
 <p>Consider the following <strong>host</strong> function adhering to the interface, and making use of idiomatic JS errors:</p>
 <pre><code class="language-js">// The below code assumes interaction with a WIT which looks like a
 function justThrow() {
-  const plainError = new Error("Error for JS users");
-  const errorWithPayload = Object.assign(plainError, { payload: 1111 });
-  throw errorWithPayload;
+    const plainError = new Error('Error for JS users');
+    const errorWithPayload = Object.assign(plainError, { payload: 1111 });
+    throw errorWithPayload;
 }
 </code></pre>
 <h2 id="tuples-tuple"><a class="header" href="#tuples-tuple">Tuples (<code>tuple</code>)</a></h2>
@@ -974,27 +1265,255 @@ list&lt;string&gt;
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
 <p>See the <a href="https://github.com/WebAssembly/component-model/blob/main/design/mvp/WIT.md#item-resource">WIT IDL description of Resources</a> for more information</p>
 </blockquote>
-<p>Resources represent objects that can not be trivially serialized and send copied to another component or the host. Components or host expose resources almost as a reference to internal state that methods can be called on – without providing the actual internals of the resource in question.</p>
+<p>Resources represent values that cannot be copied across a component boundary. A resource
+handle refers to state owned by the resource’s provider, without exposing that state to its
+consumer. In JavaScript, Jco represents the handle as an object whose methods call back into
+the provider.</p>
+<p>Resources are useful for stateful or platform-specific values such as files, sockets, and HTTP
+bodies. Unlike a WIT <code>record</code>, passing a resource does not serialize all of its fields.</p>
+<p>The examples below use a <code>blob</code> resource:</p>
 <h3 id="wit-syntax-6"><a class="header" href="#wit-syntax-6">WIT Syntax</a></h3>
-<pre><code class="language-wit">resource blob {
-    constructor(init: list&lt;u8&gt;);
-    write: func(bytes: list&lt;u8&gt;);
-    read: func(n: u32) -&gt; list&lt;u8&gt;;
-    merge: static func(lhs: borrow&lt;blob&gt;, rhs: borrow&lt;blob&gt;) -&gt; blob;
+<pre><code class="language-wit">package docs:resources;
+
+interface blobs {
+    resource blob {
+        constructor(init: list&lt;u8&gt;);
+        write: func(bytes: list&lt;u8&gt;);
+        read: func() -&gt; list&lt;u8&gt;;
+        merge: static func(lhs: borrow&lt;blob&gt;, rhs: borrow&lt;blob&gt;) -&gt; blob;
+    }
+}
+
+world imports-blobs {
+    import blobs;
+}
+
+world exports-blobs {
+    export blobs;
 }
 </code></pre>
 <h3 id="jco-representation-6"><a class="header" href="#jco-representation-6">Jco representation</a></h3>
-<p>The example above could be represented with the following class in Typescript pseudo-code:</p>
-<pre><code class="language-ts">class Blob {
-    constructor(init: Uint8Array);
+<p>The resource is represented as a class. WIT kebab-case names become JavaScript camelCase
+for functions and PascalCase for classes. The <code>blob</code> resource above therefore has the
+following approximate TypeScript shape:</p>
+<pre><code class="language-ts">class Blob implements Disposable {
+    constructor(init: Uint8Array) {}
 
-    write(bytes: Uint8Array);
+    write(bytes: Uint8Array): void {}
 
-    read(n: number): UInt8Array;
+    read(): Uint8Array {}
 
-    static merge(lhs: Uint8Array, rhs: Uint8Array): Blob;
+    static merge(lhs: Blob, rhs: Blob): Blob {}
+
+    [Symbol.dispose](): void {}
 }
 </code></pre>
+<p>The exact declaration depends on whether the resource is imported or exported. Run
+<code>jco guest-types</code> when implementing a JavaScript guest, or inspect the declarations emitted
+by <code>jco transpile</code> when using a component from a JavaScript host. The generated types are
+the source of truth for the binding being used.</p>
+<h3 id="imports-and-exports-are-from-the-guests-perspective"><a class="header" href="#imports-and-exports-are-from-the-guests-perspective">Imports and exports are from the guest’s perspective</a></h3>
+<p>It is useful to identify the provider and consumer before writing any JavaScript:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>WIT world item</th><th>Resource provider</th><th>Resource consumer</th></tr>
+</thead>
+<tbody>
+<tr><td><code>import blobs</code></td><td>Host</td><td>Guest component</td></tr>
+<tr><td><code>export blobs</code></td><td>Guest component</td><td>Host</td></tr>
+</tbody>
+</table>
+</div>
+<p>An imported resource is implemented by the host and passed to the component during
+instantiation. An exported resource is implemented by the guest and returned to the host
+as part of the component’s exports.</p>
+<h3 id="ownership-and-borrowing"><a class="header" href="#ownership-and-borrowing">Ownership and borrowing</a></h3>
+<p>A resource value is a handle with an associated lifetime. WIT uses two handle modes:</p>
+<ul>
+<li><code>own&lt;blob&gt;</code> transfers ownership to the callee. The receiving side is then responsible for
+eventually dropping the handle.</li>
+<li><code>borrow&lt;blob&gt;</code> temporarily makes the handle available to the callee. Ownership remains
+with the caller, and the callee must not keep using the handle after the call returns.</li>
+</ul>
+<p>Writing <code>blob</code> in a result or parameter is shorthand for an owned handle where WIT permits
+that shorthand. Resource methods implicitly borrow <code>self</code>, so calling <code>blob.read()</code> does not
+consume <code>blob</code>. In the example, <code>merge</code> borrows both arguments and returns a new owned
+resource.</p>
+<p>When a generated resource class implements <code>Disposable</code>, release it deterministically with
+a <code>using</code> declaration:</p>
+<pre><code class="language-ts">{
+    using blob = new Blob(new Uint8Array([1, 2, 3]));
+    blob.write(new Uint8Array([4]));
+    console.log(blob.read());
+} // blob[Symbol.dispose]() is called here
+</code></pre>
+<p>The equivalent JavaScript without a <code>using</code> declaration is:</p>
+<pre><code class="language-js">const blob = new Blob(new Uint8Array([1, 2, 3]));
+try {
+    console.log(blob.read());
+} finally {
+    blob[Symbol.dispose]();
+}
+</code></pre>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>Do not use a resource after disposing it or after passing it to a parameter that takes
+<code>own&lt;blob&gt;</code>. JavaScript garbage collection is not a substitute for deterministic cleanup
+when the underlying resource holds files, sockets, or other limited host state.</p>
+</blockquote>
+<p>Whether <code>[Symbol.dispose]()</code> appears on a particular binding is recorded in its generated
+declaration. A provider may also implement <code>[Symbol.dispose]()</code> as a cleanup hook; Jco calls
+that hook when the corresponding owned handle is dropped.</p>
+<h3 id="importing-a-host-resource-into-a-guest"><a class="header" href="#importing-a-host-resource-into-a-guest">Importing a host resource into a guest</a></h3>
+<p>The <code>imports-blobs</code> world declares that the guest needs the host to provide the <code>blobs</code>
+interface. Generate types for the guest implementation with:</p>
+<pre><code class="language-console">jco guest-types wit --world-name imports-blobs -o generated
+</code></pre>
+<p>The generated ambient module uses the WIT package and interface name. Guest TypeScript can
+import the resource class, construct it, and call its methods:</p>
+<pre><code class="language-ts">/// &lt;reference path="./generated/imports-blobs.d.ts" /&gt;
+import { Blob } from 'docs:resources/blobs';
+
+export function processBytes(): Uint8Array {
+    using left = new Blob(new Uint8Array([1, 2]));
+    using right = new Blob(new Uint8Array([3, 4]));
+    using merged = Blob.merge(left, right);
+
+    merged.write(new Uint8Array([5]));
+    return merged.read();
+}
+</code></pre>
+<p><code>Blob</code> is supplied by the host even though it looks like a normal class to the guest. The
+guest can only observe the operations described by WIT.</p>
+<h4 id="providing-the-imported-resource-from-the-host"><a class="header" href="#providing-the-imported-resource-from-the-host">Providing the imported resource from the host</a></h4>
+<p>The host implements the resource with a JavaScript class. Its private fields remain entirely
+on the host:</p>
+<pre><code class="language-ts">class HostBlob {
+    #bytes: number[];
+
+    constructor(init: Uint8Array) {
+        this.#bytes = Array.from(init);
+    }
+
+    write(bytes: Uint8Array): void {
+        this.#bytes.push(...bytes);
+    }
+
+    read(): Uint8Array {
+        return Uint8Array.from(this.#bytes);
+    }
+
+    static merge(lhs: HostBlob, rhs: HostBlob): HostBlob {
+        return new HostBlob(Uint8Array.from([...lhs.#bytes, ...rhs.#bytes]));
+    }
+
+    [Symbol.dispose](): void {
+        this.#bytes.length = 0;
+    }
+}
+</code></pre>
+<p>Transpile the component with explicit instantiation support:</p>
+<pre><code class="language-console">jco transpile component.wasm -o transpiled --instantiation=async
+</code></pre>
+<p>Then provide the class under the WIT interface’s fully qualified name:</p>
+<pre><code class="language-ts">import { readFile } from 'node:fs/promises';
+import { instantiate } from './transpiled/component.js';
+
+const loader = async (path: string) =&gt; WebAssembly.compile(await readFile(new URL(path, import.meta.url)));
+
+const instance = await instantiate(loader, {
+    'docs:resources/blobs': {
+        Blob: HostBlob,
+    },
+});
+</code></pre>
+<p>The property names match the generated JavaScript names: the WIT resource <code>blob</code> becomes
+<code>Blob</code>. Jco invokes methods with the original resource object as <code>this</code>, so private and
+per-instance state work as they do on an ordinary class.</p>
+<p>Real components often have additional imports, such as WASI interfaces. Those implementations
+must be included in the same import object; they are omitted here to keep the resource wiring
+visible.</p>
+<h3 id="exporting-a-guest-resource-to-the-host"><a class="header" href="#exporting-a-guest-resource-to-the-host">Exporting a guest resource to the host</a></h3>
+<p>The <code>exports-blobs</code> world reverses the direction: the guest provides the implementation and
+the host consumes it. First generate the guest declarations:</p>
+<pre><code class="language-console">jco guest-types wit --world-name exports-blobs -o generated
+</code></pre>
+<p>Use the generated resource type as the contract for the guest class, then export the class
+inside an object named after the WIT interface:</p>
+<pre><code class="language-ts">/// &lt;reference path="./generated/exports-blobs.d.ts" /&gt;
+import type { Blob } from 'docs:resources/blobs';
+
+class GuestBlob implements Blob {
+    #bytes: number[];
+
+    constructor(init: Uint8Array) {
+        this.#bytes = Array.from(init);
+    }
+
+    write(bytes: Uint8Array): void {
+        this.#bytes.push(...bytes);
+    }
+
+    read(): Uint8Array {
+        return Uint8Array.from(this.#bytes);
+    }
+
+    static merge(lhs: GuestBlob, rhs: GuestBlob): GuestBlob {
+        return new GuestBlob(Uint8Array.from([...lhs.#bytes, ...rhs.#bytes]));
+    }
+
+    [Symbol.dispose](): void {
+        this.#bytes.length = 0;
+    }
+}
+
+export const blobs = {
+    Blob: GuestBlob,
+};
+</code></pre>
+<p>The interface export is an object rather than a top-level <code>Blob</code> export because the WIT world
+exports the complete <code>blobs</code> interface. The shape of this object can be checked against the
+world module emitted by <code>jco guest-types</code>.</p>
+<h4 id="using-the-exported-resource-from-the-host"><a class="header" href="#using-the-exported-resource-from-the-host">Using the exported resource from the host</a></h4>
+<p>After componentizing and transpiling the guest, instantiate it from the host:</p>
+<pre><code class="language-console">jco componentize guest.js --wit wit --world-name exports-blobs \
+    -o component.wasm
+jco transpile component.wasm -o transpiled --instantiation=async
+</code></pre>
+<p>The instantiated component returns the exported interface. Its resource constructor and
+methods can be used like an ordinary JavaScript class:</p>
+<pre><code class="language-ts">import { readFile } from 'node:fs/promises';
+import { instantiate } from './transpiled/component.js';
+
+const loader = async (path: string) =&gt; WebAssembly.compile(await readFile(new URL(path, import.meta.url)));
+
+const { blobs } = await instantiate(loader, {});
+
+const left = new blobs.Blob(new Uint8Array([1, 2]));
+const right = new blobs.Blob(new Uint8Array([3, 4]));
+const merged = blobs.Blob.merge(left, right);
+
+console.log(merged.read());
+</code></pre>
+<p>The host owns all three handles returned by their constructors and <code>merge</code>. If their generated
+declarations expose <code>[Symbol.dispose]()</code>, the host should dispose each handle when it is no
+longer needed, preferably with <code>using</code>. Check the declarations generated by the Jco version in
+use: disposal support can differ between binding directions and component-model features.</p>
+<p>The important distinction is where the classes originate:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Use case</th><th>Class implementation</th><th>Connection at instantiation</th><th>Calls the resource</th></tr>
+</thead>
+<tbody>
+<tr><td>Guest imports resource</td><td>Host</td><td>Host passes <code>{ Blob: HostBlob }</code></td><td>Guest</td></tr>
+<tr><td>Guest exports resource</td><td>Guest</td><td>Host receives <code>{ blobs }</code></td><td>Host</td></tr>
+</tbody>
+</table>
+</div>
+<p>These are the same WIT resource semantics in opposite directions. In both cases, Jco preserves
+the resource’s identity and routes method calls to the side that owns its underlying state.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="manual-wasm-instantiation-with-wasi-overrides"><a class="header" href="#manual-wasm-instantiation-with-wasi-overrides">Manual Wasm instantiation with WASI Overrides</a></h1>
 <p>When a Wasm component depends on functionality provided by WASI, the <code>jco transpile</code> produces a WebAssembly
@@ -1014,7 +1533,7 @@ or changed at instantiation time.</p>
 </code></pre>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
-<p>For more information, see the <a href="#map-configuration">Map Configuration section of the Transpiling documentation</a></p>
+<p>For more information, see the <a href="advanced/transpiling.html#map-configuration">Map Configuration section of the Transpiling documentation</a></p>
 </blockquote>
 <p>Sometimes you may want to use <em>your own</em> implementation of WASI interfaces (whether partial or complete),
 known/resolved only at instantiation time.</p>
@@ -1102,7 +1621,7 @@ await main();
 <p>Using <code>WASIShim</code>, you can generate your own custom implementations of WASI, making use of
 the published shims where necessary.</p>
 <h2 id="versioned-imports-with-wasishim"><a class="header" href="#versioned-imports-with-wasishim">Versioned imports with <code>WASIShim</code></a></h2>
-<p>You can also use verisons with the import objects produced by <code>WASIShim</code>:</p>
+<p>You can also use versions with the import objects produced by <code>WASIShim</code>:</p>
 <pre><code class="language-typescript">import { WASIShim } from '@bytecodealliance/preview2-shim/instantiation';
 import type {
     VersionedWASIImportObject,
@@ -1181,19 +1700,1167 @@ const component = await wasmESModule.instantiate(
 </table>
 </div>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="detecting-traps"><a class="header" href="#detecting-traps">Detecting Traps</a></h1>
+<p>While some errors are represented at the WIT type level and expected, some internal errors
+may cause a component instance to <a href="https://en.wikipedia.org/wiki/Interrupt#Terminology">trap</a>. Jco-generated bindings report the
+component-model traps they detect with the built-in <code>WebAssembly.RuntimeError</code> class.</p>
+<p>After an instance has trapped, Jco marks the component instance as unusable. Any subsequent
+call throws the original trap without re-entering the component.</p>
+<p>To detect these traps, use the built-in <code>WebAssembly.RuntimeError</code> class:</p>
+<pre><code class="language-js">import { instantiate } from "./dist/transpiled/component.js";
+import { WASIShim } from "@bytecodealliance/preview2-shim/instantiation";
+
+const shim = new WASIShim().getImportObject();
+const instance = await instantiate(undefined, shim);
+
+try {
+    instance['ns:pkg/iface'].someFunction();
+} catch (err) {
+    if (err instanceof WebAssembly.RuntimeError) {
+        console.error(`TRAP: ${err}`);
+        // The instance is now disabled and cannot be called again.
+    } else {
+        // Other exceptions are unexpected and should be handled separately.
+        throw err;
+    }
+}
+</code></pre>
+<p>WIT <code>result&lt;T, E&gt;</code> values remain part of the component’s normal return contract and are not
+thrown as <code>WebAssembly.RuntimeError</code> instances.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="preview-3-streams-and-backpressure"><a class="header" href="#preview-3-streams-and-backpressure">Preview 3 Streams and Backpressure</a></h1>
+<p>Preview 3 WIT <code>stream&lt;T&gt;</code> values are asynchronous sequences of elements.</p>
+<p>Jco accepts JS <code>AsyncIterable</code>s for host-provided readable streams, including
+<code>ReadableStream</code> and async generators (which may be manually constructed). Numeric
+chunks such as <code>Uint8Array</code> are expanded into their individual elements.</p>
+<p>Items passed through iterables are elements, <em>not</em> chunks.</p>
+<p>A component may do many things that are not quite similar to how async iterables work
+natively in JS:</p>
+<ul>
+<li>Consume part of a chunk</li>
+<li>Combine several chunks in one read</li>
+<li>Issue a zero-length readiness read</li>
+<li>Cancel an in-progress read.</li>
+</ul>
+<p>Code that depends on one JavaScript chunk corresponding to one
+component read has to be written with this in mind.</p>
+<h2 id="backpressure-is-not-an-acknowledgement"><a class="header" href="#backpressure-is-not-an-acknowledgement">Backpressure is not an acknowledgement</a></h2>
+<p>Backpressure limits how far a producer should run ahead of a consumer. It does
+not prove that the component has processed a value (i.e. if you are performing an
+operation on stream elements, it does not mean that the component has <em>performed</em>
+the relevant operation).</p>
+<p>In particular:</p>
+<ul>
+<li><code>ReadableStreamDefaultController.enqueue()</code> returns immediately.</li>
+<li><code>WritableStreamDefaultWriter.ready</code> means the stream can accept more data.</li>
+<li>A resolved <code>WritableStreamDefaultWriter.write()</code> means the Web Stream
+accepted the chunk according to its queuing strategy; it is not an
+application-level acknowledgement from the component.</li>
+<li>Runtime readiness probes may request data before the component performs its
+next non-empty read.</li>
+</ul>
+<p><strong>If the producer needs delivery confirmation, this should be expressed in WIT,
+rather than inferring it from Stream object backpressure.</strong></p>
+<p>Use a bounded producer and wait for backpressure before producing more data:</p>
+<pre><code class="language-js">const transform = new TransformStream(
+    undefined,
+    { highWaterMark: 1 },
+    { highWaterMark: 1 },
+);
+const writer = transform.writable.getWriter();
+
+async function produce(source) {
+    try {
+        for await (const chunk of source) {
+            if (writer.desiredSize !== null &amp;&amp; writer.desiredSize &lt;= 0) {
+                await writer.ready;
+            }
+            await writer.write(chunk);
+        }
+        await writer.close();
+    } catch (error) {
+        await writer.abort(error);
+        throw error;
+    }
+}
+
+// Pass transform.readable as the JS representation of stream&lt;u8&gt;.
+</code></pre>
+<p>Try to avoid enqueuing unbounded inputs eagerly, and treat an enqueued typed array as
+immutable; mutating or reusing its storage while it is buffered can change data
+that has not crossed the component boundary yet.</p>
+<h2 id="cancellation-can-race-completion"><a class="header" href="#cancellation-can-race-completion">Cancellation can race completion</a></h2>
+<p>When <code>stream&lt;t&gt;</code>s are cancelled, in-progress copies are automatically resolved.
+Data can become available between the cancellation request and cancellation
+completion, which means the result may therefore report either:</p>
+<ol>
+<li><code>cancelled</code> with no progress; or</li>
+<li><code>completed</code> with the number of elements copied before cancellation ocurred</li>
+</ol>
+<p>Regardless of which occurs, the stream remains usable, it’s up to the producer
+to retain retain values that were fetched from its source but were not copied,
+preserve their order, and offer them to the next read.</p>
+<p>The producer <em>must not</em> start a second write against a stream end that already
+has a copy in progress.</p>
+<p>This means that for custom async iterators, you should likely implement cleanup
+with <code>return()</code> or a generator <code>finally</code> block.</p>
+<p>Also, cancellation of one component read does not necessarily mean that the entire
+WIT stream was dropped:</p>
+<pre><code class="language-js">async function* byteStream(source) {
+    try {
+        for await (const chunk of source) {
+            yield chunk;
+        }
+    } finally {
+        await source.close();
+    }
+}
+</code></pre>
+<h2 id="zero-length-reads-are-readiness-probes"><a class="header" href="#zero-length-reads-are-readiness-probes">Zero-length reads are readiness probes</a></h2>
+<p>A component can read zero elements to wait until data or end-of-stream is
+observable without consuming an element.</p>
+<p>Jco may pull one host chunk to answer that readiness query, but the values
+must remain available for a later non-empty read.</p>
+<p>This has two practical consequences:</p>
+<ol>
+<li>Producing a chunk does not imply that any of its elements were consumed.</li>
+<li>A source with side effects should perform them when producing the value, not
+when assuming the component received it.</li>
+</ol>
+<p>When testing a host stream you should generally include:</p>
+<ul>
+<li>Delayed production</li>
+<li>Chunks larger than the guest read buffer</li>
+<li>Repeated read cancellation</li>
+<li>Zero-length readiness reads</li>
+<li>An end-to-end ordering check.</li>
+</ul>
+<p>Timing-only assertions are not a good idea, and you should generally make sure to
+interact with the stream directly.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="jco-std"><a class="header" href="#jco-std"><code>jco-std</code></a></h1>
+<p><a href="https://www.npmjs.com/package/@bytecodealliance/jco-std"><code>@bytecodealliance/jco-std</code></a> is Jco’s library of reusable JavaScript and
+TypeScript building blocks for WebAssembly components.</p>
+<p>The goal of <code>jco-std</code> is to provide component authors portable implementations
+and ecosystem adapters that are useful across projects but do not belong in
+generated WIT bindings or in a particular application.</p>
+<h2 id="relationship-to-componentization"><a class="header" href="#relationship-to-componentization">Relationship to componentization</a></h2>
+<p><code>jco-std</code> is best used with <code>jco componentize</code>:</p>
+<ul>
+<li><code>jco componentize</code> builds JS code into a WebAssembly component matching a WIT world.</li>
+<li><code>jco-std</code> supplies guest-side library code that the application can bundle,
+including selected Node.js compatibility implementations and WASI HTTP
+adapters.</li>
+</ul>
+<p>Note that the WIT world remains the source of truth for host capabilities. Importing a
+helper does not implicitly grant filesystem, network, environment, or other host access.</p>
+<p>Generally, helpers will be specific about the version of underlying dependencies (WASI, NodeJS)
+in use, and force users to pick a pinned version where appropriate.</p>
+<h2 id="installing-jco-std"><a class="header" href="#installing-jco-std">Installing <code>jco-std</code></a></h2>
+<p>Install <code>jco-std</code> when application source directly uses a package export such as
+a WASI HTTP framework adapter:</p>
+<pre><code class="language-console">pnpm add @bytecodealliance/jco-std
+</code></pre>
+<p><code>jco-std</code> is ordinary ESM, so Jco bundles those explicit imports with the rest of
+the component.</p>
+<h2 id="use-normal-imports-for-nodejs-built-ins"><a class="header" href="#use-normal-imports-for-nodejs-built-ins">Use normal imports for Node.js built-ins</a></h2>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>Jco’s Node.js built-in compatibility for components is experimental and subject
+to change. APIs, behavior, and generated component interfaces may change
+incompatibly without a semver-major release.</p>
+</blockquote>
+<p>Application code should import supported Node.js APIs exactly as it would under
+Node.js. Do not rewrite a Node.js built-in import to an internal <code>jco-std</code> export:</p>
+<pre><code class="language-ts">import assert from 'node:assert/strict';
+
+assert.equal(1 + 1, 2);
+</code></pre>
+<h3 id="componentizing-js-code"><a class="header" href="#componentizing-js-code">Componentizing JS code</a></h3>
+<p>Componentize the source with Jco’s Node.js built-in support. TypeScript entry
+points are bundled automatically; JavaScript entry points need <code>--bundle</code>:</p>
+<pre><code class="language-console">jco componentize app.ts --wit wit -o app.wasm
+jco componentize app.js --bundle --wit wit -o app.wasm
+</code></pre>
+<p>Jco consumes selected <code>jco-std</code> implementations internally and redirects the
+supported <code>node:</code> specifier while bundling.</p>
+<p>The application retains normal Node.js source code and does not need <code>jco-std</code>
+as a direct dependency solely for built-in compatibility.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>See <a href="#nodejs-built-in-compatibility">Node.js built-in compatibility</a> for the resolution
+model and current support matrix.</p>
+</blockquote>
+<h2 id="using-jco-std-and-node-built-ins-together"><a class="header" href="#using-jco-std-and-node-built-ins-together">Using <code>jco-std</code> and Node built-ins together</a></h2>
+<p><code>jco-std</code> imports and automatic Node built-in compatibility (e.g. <code>node:path</code>) are
+complementary – you can use both in the same source graph and bundled into the same
+component.</p>
+<p>Enabling a supported <code>node:</code> import does not disable or replace
+<code>jco-std</code> adapters, and importing a <code>jco-std</code> adapter does not disable Node
+compatibility.</p>
+<h3 id="example"><a class="header" href="#example">Example</a></h3>
+<p>For example, a Hono component can use the jco-std server adapter while ordinary
+application modules use Node’s assert and Buffer APIs:</p>
+<pre><code class="language-ts">import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
+import { Hono } from 'hono';
+
+import { fire, incomingHandler } from '@bytecodealliance/jco-std/wasi/0.2.x/http/adapters/hono/server';
+
+const app = new Hono();
+app.get('/', (context) =&gt; {
+    const body = Buffer.from('Hello from a component');
+    assert(body.byteLength &gt; 0);
+    return context.body(body);
+});
+
+fire(app);
+
+export { incomingHandler };
+</code></pre>
+<p>Jco bundles the explicit package import and independently rewrites the supported
+<code>node:</code> imports. The component’s WIT world still needs the WASI HTTP capabilities
+used by the Hono adapter; assert and Buffer do not add further capabilities.</p>
+<h2 id="nodejs-compatibility-implementations"><a class="header" href="#nodejs-compatibility-implementations">Node.js compatibility implementations</a></h2>
+<p><code>jco-std</code> currently owns the implementations for:</p>
+<ul>
+<li><code>node:assert</code> and <code>node:assert/strict</code>, adapted from Node.js 24 for portable
+execution without a host capability; and</li>
+<li><code>node:path</code>, <code>node:path/posix</code>, and <code>node:path/win32</code>, implemented with portable
+path algorithms and a <code>wasi:cli/environment</code> provider for operations that need
+the guest working directory; and</li>
+<li>the synchronous <code>node:child_process</code> API, bridged through the explicit
+<code>jco:node/child-process@0.1.0</code> host capability. Its default provider denies
+access, while an opt-in Node host provider delegates to the real
+<code>node:child_process</code> implementation; and</li>
+<li><code>node:fs</code> and <code>node:fs/promises</code>, sharing synchronous, callback, and promise
+facades over the explicit <code>jco:node/fs@0.1.0</code> capability. The default provider
+denies access, while an opt-in Node provider delegates filesystem operations
+to the host; and</li>
+<li>the <code>node:http</code> client and server APIs, implemented over a selectable direct
+<code>jco:node/http@0.1.0</code>, Preview 2 <code>wasi:sockets</code>, or Preview 2 <code>wasi:http</code>
+implementation. The direct provider denies access by default, direct and
+<code>wasi:sockets</code> support servers, and <code>wasi:http</code> rejects server construction;</li>
+<li>the <code>node:http2</code> settings API plus typed session, stream, and server resources.
+Its direct provider delegates to real Node HTTP/2 after explicit host mapping;
+<code>wasi-sockets</code> implements cleartext prior-knowledge HTTP/2 clients and TCP
+servers in the guest, while <code>wasi-http</code> rejects session and server operations
+whose semantics an individual-request interface cannot preserve;</li>
+<li><code>node:stream/consumers</code>, implemented as portable iterable collection over the
+engine’s Blob, typed-array, and text-codec globals; and</li>
+<li>the experimental Node 24.20 <code>node:stream/iter</code> API, including portable sources,
+transforms, consumers, writers, push streams, duplex pairs, and multicast
+streams. It requires no WIT capability.</li>
+</ul>
+<p>Iterable-stream adapters that consume duck-typed classic Readable and Writable
+objects are available. The reverse adapters that must construct a real classic
+Node stream fail explicitly until Jco has a faithful <code>node:stream</code>
+implementation; jco-std does not substitute unenv’s nonfunctional constructor
+mocks.</p>
+<p>Not every Node compatibility module lives in <code>jco-std</code>. Jco can also bundle an
+audited upstream implementation directly when that is the better fit. For
+example, the current Buffer and querystring cores come from <code>unenv</code> and are wrapped
+by Jco during bundling – this allows Jco to use mature upstream work and sprinkle in
+WASI support where necessary.</p>
+<h2 id="hono-and-wasi-http"><a class="header" href="#hono-and-wasi-http">Hono and WASI HTTP</a></h2>
+<p>The Hono adapter connects a normal <a href="https://hono.dev/">Hono</a> application to a
+<code>wasi:http/incoming-handler</code> component export:</p>
+<pre><code class="language-ts">import { Hono } from 'hono';
+
+import { fire, incomingHandler } from '@bytecodealliance/jco-std/wasi/0.2.x/http/adapters/hono/server';
+
+const app = new Hono();
+app.get('/', (context) =&gt; context.text('Hello from a component'));
+
+fire(app);
+
+export { incomingHandler };
+</code></pre>
+<p>The package also exports Hono middleware adapters for WASI configuration and
+environment access. These helpers translate between familiar JavaScript
+framework conventions and the corresponding component interfaces; the target WIT
+world must still import and export the required WASI interfaces.</p>
+<h3 id="wasi-version-selection"><a class="header" href="#wasi-version-selection">WASI version selection</a></h3>
+<p>The <code>wasi/0.2.x</code> package path selects the newest WASI 0.2 adapter verified with
+the ComponentizeJS version used by Jco. It can advance in a <code>jco-std</code> release.</p>
+<p>Use a fully versioned export such as <code>wasi/0.2.12</code>, <code>wasi/0.2.6</code>, or
+<code>wasi/0.2.3</code> when the component must stay aligned with a particular WIT world.
+The package export and the versions imported by that world must agree.</p>
+<h2 id="design-expectations"><a class="header" href="#design-expectations">Design expectations</a></h2>
+<p>Code in <code>jco-std</code> is intended to be:</p>
+<ul>
+<li>portable across the JavaScript engines supported by Jco;</li>
+<li>explicit about every WASI capability it consumes;</li>
+<li>fully typed at its public boundaries;</li>
+<li>tested from guest code after componentization; and</li>
+<li>clear about code adapted from upstream projects and any intentional behavioral
+differences.</li>
+</ul>
+<p>This makes <code>jco-std</code> a focused interoperability library rather than an attempt to
+recreate every browser, Node.js, or framework API. New adapters belong here when
+they can provide a reusable, well-defined bridge between ordinary JavaScript code
+and WebAssembly component interfaces.</p>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="nodejs-built-in-compatibility"><a class="header" href="#nodejs-built-in-compatibility">NodeJS built-in compatibility</a></h1>
+<p>Jco’s long-term goal is to let existing Node.js programs become WebAssembly
+components with as few source changes as possible.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>Jco’s Node.js built-in compatibility for components is experimental and subject
+to change. APIs, behavior, and generated component interfaces may change
+incompatibly without a semver-major release.</p>
+</blockquote>
+<p>In the ideal case, application code can keep an ordinary import such
+as <code>import { Buffer } from "node:buffer"</code>, and <code>jco componentize</code> supplies
+a portable implementation while producing the component.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>In the future, NodeJS compatibility will likely be built into the layer
+<em>below</em> Jco – ComponentizeJS. When that day comes, the NodeJS compatibility
+layer in Jco will likely be deprecated.</p>
+</blockquote>
+<h2 id="compatibility-boundaries"><a class="header" href="#compatibility-boundaries">Compatibility boundaries</a></h2>
+<p>Note that this is a best-ieffort compatibility layer, not a Node.js process inside
+WebAssembly. Node APIs often assume access to an operating system, threads,
+subprocesses, native addons, or Node’s event loop.</p>
+<p>JS WebAssembly components can only use capabilities declared by WIT worlds, given that
+the built-in JavaScript engine does not automatically provide Node internals, in Jco we
+support NodeJS compatibility API by API, with explicit behavior and tests for
+each supported module.</p>
+<h2 id="enabling-nodejs-built-ins"><a class="header" href="#enabling-nodejs-built-ins">Enabling Node.js built-ins</a></h2>
+<p>Node built-ins are replaced while Jco bundles component source. JavaScript entry
+points must pass <code>--bundle</code>; TypeScript entry points are bundled automatically:</p>
+<pre><code class="language-console">jco componentize app.js --bundle --wit wit -o app.wasm
+jco componentize app.ts --wit wit -o app.wasm
+</code></pre>
+<h3 id="bundling-behavior"><a class="header" href="#bundling-behavior">Bundling behavior</a></h3>
+<p>During bundling, Jco’s Node built-in plugin resolves supported <code>node:</code> imports to
+virtual ES modules.</p>
+<p>Virtual modules and their portable dependencies are included in
+the guest JavaScript before <a href="https://github.com/bytecodealliance/ComponentizeJS">ComponentizeJS</a> or
+<code>componentize-qjs</code> embeds it in a WebAssembly component.</p>
+<p>Application source should keep its normal <code>node:</code> imports. Direct imports of the
+underlying <code>jco-std</code> implementation are not the recommended application-facing
+interface for Node.js compatibility.</p>
+<h2 id="implementation-selection"><a class="header" href="#implementation-selection">Implementation selection</a></h2>
+<p>Resolution follows a deliberate quality order:</p>
+<ol>
+<li>A Jco or jco-std implementation wins when it has better Node compatibility or
+needs a WASI-aware design.</li>
+<li>An audited <a href="https://github.com/unjs/unenv">unenv</a> implementation is used when its complete public
+surface and dependency graph work in a component.</li>
+<li>An admitted module can expose an explicit unsupported stub for an unavailable
+API. Deprecated APIs always fail immediately rather than running a deprecated
+implementation.</li>
+<li>Everything else remains unresolved. Jco never enables unenv’s entire alias map
+merely because an alias exists.</li>
+</ol>
+<p>Only <code>node:</code> specifiers participate in this mechanism. Legacy bare specifiers such
+as <code>buffer</code>, <code>path</code>, and <code>querystring</code> are not rewritten.</p>
+<h2 id="combining-built-ins-with-jco-std"><a class="header" href="#combining-built-ins-with-jco-std">Combining built-ins with <code>jco-std</code></a></h2>
+<p>Node built-in compatibility can be mixed freely with direct imports from
+<a href="#jco-std"><code>@bytecodealliance/jco-std</code></a> and other portable packages.</p>
+<p>They are resolved as separate parts of the same bundle, not selected as alternative
+componentization modes. For example, a component can use jco-std’s Hono adapter
+while its application code imports <code>node:assert</code> and <code>node:buffer</code>.</p>
+<h2 id="currently-supported-modules"><a class="header" href="#currently-supported-modules">Currently supported modules</a></h2>
+<p>The current compatibility target is Node.js 24.20.0. Implementations that predate
+that patch retain their pinned Node 24 provenance; <code>node:stream/iter</code> specifically
+targets the release where it was introduced. The unenv-backed modules are
+audited against <code>unenv@2.0.0-rc.24</code>; upgrading unenv requires rerunning the
+compatibility suites.</p>
+<p>These entry points are namespaced by two independent versions: the WASI version they adapt
+Node to, and the Node major they implement. The modules below live under
+<code>wasi/0.2.x/node/&lt;major&gt;.x.x</code>, where <code>0.2.x</code> means the latest WASI p2 release and <code>&lt;major&gt;.x.x</code>
+means any release of that Node major – most modules under <code>24.x.x</code>, and <code>node:ffi</code>, which does not
+exist before Node 26, under <code>26.x.x</code>. Both axes move on their own – Node’s builtin semantics change across majors, and the
+same module adapted to WASI p3 is a different implementation – so a new Node major or a p3
+adaptation is added alongside rather than replacing what is there.</p>
+<p>Downstream projects should use explicit versions matching what they target, and Jco pins both
+when it bundles, so what is being built for is always explicit.</p>
+<p>Automatically selecting the right WASI and NodeJS versions at build time, or detecting them,
+is planned.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>To support <code>node/path</code> remains as an alias for <code>wasi/0.2.x/node/24.x.x/path</code>, so imports written before the
+entry points were versioned keep resolving.</p>
+<p>It is the only such alias: modules added after the split, including <code>node:assert</code>, are
+available only under a versioned entry point.</p>
+</blockquote>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Imports</th><th>Implementation</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>node:assert</code>, <code>node:assert/strict</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/assert</code></td><td>Adapted from the MIT-licensed Node.js 24 implementation. Requires no WIT capability.</td></tr>
+<tr><td><code>node:path</code>, <code>node:path/posix</code>, <code>node:path/win32</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/path</code></td><td>Jco’s portable path implementation, connected to <code>wasi:cli/environment</code> for the guest working directory and environment.</td></tr>
+<tr><td><code>node:string_decoder</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/string-decoder</code></td><td>Guest-local streaming decoder for Node 24. Requires no WIT capability.</td></tr>
+<tr><td><code>node:domain</code></td><td><em>(refused)</em></td><td>Deprecated upstream in its entirety. Resolves so the failure explains itself; every use throws <code>ERR_JCO_UNSUPPORTED_DEPRECATED_NODE_API</code>.</td></tr>
+<tr><td><code>node:ffi</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/26.x.x/ffi</code></td><td><strong>Node 26 only.</strong> Native calls and host memory over an explicit host capability; denied by default. Callbacks and guest-buffer addresses are refused – see below.</td></tr>
+<tr><td><code>node:module</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/module</code></td><td>Classification, source maps and <code>require.resolve</code> are exact. Everything that <strong>loads</strong> throws <code>ERR_JCO_UNSUPPORTED_NODE_API</code> – see below. Requires no WIT capability.</td></tr>
+<tr><td><code>node:async_hooks</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/async-hooks</code></td><td>Synchronous scopes only. Requires no WIT capability. Asynchronous use is refused rather than silently losing the store – see below.</td></tr>
+<tr><td><code>node:diagnostics_channel</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/diagnostics-channel</code></td><td>Channels and tracing channels. Requires no WIT capability. Bound stores are scoped synchronously.</td></tr>
+<tr><td><code>node:child_process</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/child-process</code></td><td>Synchronous APIs over an explicit application-provided host capability; denied by default.</td></tr>
+<tr><td><code>node:cluster</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/cluster</code></td><td>Primary/worker control over an explicit host capability. Partly unsupported – see below.</td></tr>
+<tr><td><code>node:console</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/console</code></td><td>Guest console over an explicit application-provided host capability; denied by default, so every call throws until the application maps a provider.</td></tr>
+<tr><td><code>node:dns</code>, <code>node:dns/promises</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/dns</code></td><td>Name resolution over an explicit host capability; denied by default.</td></tr>
+<tr><td><code>node:fs</code>, <code>node:fs/promises</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs</code></td><td>Synchronous, callback, and promise facades over an explicit filesystem capability; denied by default.</td></tr>
+<tr><td><code>node:http</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/http</code></td><td>Outbound client API over a selectable direct, Preview 2 sockets, or Preview 2 WASI HTTP transport. Server listening is explicitly unsupported.</td></tr>
+<tr><td><code>node:inspector</code>, <code>node:inspector/promises</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/inspector</code></td><td>Session, console, and broadcast surface over an explicit host capability; denied by default. The host calls back through a guest-exported interface – see below.</td></tr>
+<tr><td><code>node:os</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/os</code></td><td>Machine and user information over an explicit host capability; denied by default. Static POSIX constants resolve without a provider – see below.</td></tr>
+<tr><td><code>node:buffer</code></td><td>unenv’s portable Buffer core with a Jco public adapter</td><td>Covers the commonly used modern Buffer operations. Jco controls deprecated and runtime-dependent exports.</td></tr>
+<tr><td><code>node:events</code></td><td>unenv’s EventEmitter with a Jco layer from <code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/events</code></td><td>Covers the complete Node 24 module surface, including the <code>on()</code> async iterator and <code>EventEmitterAsyncResource</code>. Requires no WIT capability.</td></tr>
+<tr><td><code>node:querystring</code></td><td>unenv’s Node-derived querystring implementation</td><td>Covers the complete Node 24 module surface and shares the audited Buffer core used by <code>node:buffer</code>.</td></tr>
+<tr><td><code>node:stream/consumers</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/stream/consumers</code></td><td>Portable Node 24 collection helpers over async iterables and engine globals. Requires no WIT capability.</td></tr>
+<tr><td><code>node:stream/iter</code></td><td><code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/stream/iter</code></td><td>Experimental Node 24.20 iterable streams. Requires no WIT capability. Classic output adapters are explicitly unsupported.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="stream-consumers-and-iterable-streams"><a class="header" href="#stream-consumers-and-iterable-streams">Stream consumers and iterable streams</a></h3>
+<p><code>node:stream/consumers</code> supports Node 24 applications written before or after the
+24.20 iterable-stream addition. <code>node:stream/iter</code> exposes the experimental 24.20
+batch-oriented API. Both execute entirely inside the guest and share byte
+normalization, limits, text decoding, and collection behavior. Importing either
+specifier adds no host or WIT capability.</p>
+<p>For example, ordinary Node application source can use both entry points:</p>
+<pre><code class="language-js">import { text as consumeText } from 'node:stream/consumers';
+import { from, pull, text } from 'node:stream/iter';
+
+export async function run() {
+    const upper = (batch) =&gt;
+        batch?.map((chunk) =&gt; chunk.map((byte) =&gt; (byte &gt;= 97 &amp;&amp; byte &lt;= 122 ? byte - 32 : byte))) ?? null;
+    return {
+        consumed: await consumeText(['consumer']),
+        transformed: await text(pull(from('iterable'), upper)),
+    };
+}
+</code></pre>
+<p>Bundle that source normally; the WIT world only needs to describe the component’s
+own imports and exports:</p>
+<pre><code class="language-console">jco componentize app.js --bundle --backend starlingmonkey -w app.wit -o app.wasm
+</code></pre>
+<p>The implementation uses engine-provided iterable, typed-array, Blob, text-codec,
+and abort globals. <code>fromReadable()</code> and <code>fromWritable()</code> work with duck-typed
+classic streams. <code>toReadable()</code>, <code>toReadableSync()</code>, and <code>toWritable()</code> need real
+classic Node stream constructors, which neither the component engine nor the
+audited unenv release provides. Those functions remain present but immediately
+throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code>; they do not inspect their arguments first.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>Node marks <code>node:stream/iter</code> experimental. Its Jco implementation is likewise
+experimental and may change incompatibly without a semver-major release as the
+upstream Node 24 API evolves.</p>
+</blockquote>
+<h3 id="globals"><a class="header" href="#globals">Globals</a></h3>
+<p>Node’s <a href="https://nodejs.org/docs/latest-v24.x/api/globals.html">Globals API</a> is a
+catalog of runtime bindings, not a <code>node:globals</code> module. Jco therefore does not
+resolve that specifier. Bundled code can use <code>Buffer</code> without importing
+<code>node:buffer</code>; Rolldown injects Jco’s existing audited Buffer adapter only when a
+free <code>Buffer</code> identifier is referenced. A source graph that never uses it pays no
+bundle-size or initialization cost.</p>
+<p>The component engine already supplies the portable Web globals shared with Node,
+so Jco leaves their identities and behavior untouched. With ComponentizeJS 0.22.0’s
+pinned StarlingMonkey runtime, this includes:</p>
+<ul>
+<li><code>AbortController</code>, <code>AbortSignal</code>, <code>atob</code>, <code>btoa</code>, <code>Blob</code>, and <code>File</code>;</li>
+<li><code>ByteLengthQueuingStrategy</code>, <code>CountQueuingStrategy</code>, <code>ReadableStream</code> and its
+exposed reader/controller classes, <code>WritableStream</code>, <code>TransformStream</code>,
+<code>CompressionStream</code>, and <code>DecompressionStream</code>;</li>
+<li><code>console</code>, <code>Crypto</code>, <code>CryptoKey</code>, <code>SubtleCrypto</code>, <code>crypto</code>, <code>CustomEvent</code>,
+<code>DOMException</code>, <code>Event</code>, and <code>EventTarget</code>;</li>
+<li><code>fetch</code>, <code>FormData</code>, <code>Headers</code>, <code>Request</code>, and <code>Response</code>;</li>
+<li><code>Performance</code>, <code>performance</code>, <code>queueMicrotask</code>, timeout/interval functions,
+<code>structuredClone</code>, <code>TextEncoder</code>, <code>TextDecoder</code>, <code>URL</code>, <code>URLSearchParams</code>, and
+<code>WebAssembly</code>.</li>
+</ul>
+<p>Some of these retain StarlingMonkey’s existing WASI feature requirements, such as
+clocks for timers, random for WebCrypto, stdio for console, and HTTP for network
+fetches. Jco does not add a Node-specific WIT capability for globals.</p>
+<h3 id="errors-globals"><a class="header" href="#errors-globals">Errors globals</a></h3>
+<p>The Node <a href="https://nodejs.org/docs/latest-v24.x/api/errors.html">Errors API</a> is
+cross-cutting behavior rather than a <code>node:errors</code> module. Standard error
+constructors are globals, while individual Node APIs create coded and system
+errors. Jco therefore does not resolve <code>node:errors</code>; Node 24 rejects that
+specifier as well.</p>
+<p>Bundled code can use <code>Error</code>, <code>AggregateError</code>, <code>DOMException</code>, <code>EvalError</code>,
+<code>RangeError</code>, <code>ReferenceError</code>, <code>SuppressedError</code>, <code>SyntaxError</code>, <code>TypeError</code>, and
+<code>URIError</code> without an import. Rolldown injects
+<code>@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/errors</code> only for constructors
+actually referenced by the source graph. A graph that uses none of them contains
+none of the adapter after bundling.</p>
+<p>The adapter preserves the guest engine’s constructor identities, supplies
+portable fallbacks for missing newer constructors and V8 Error extensions, and
+provides the common coded/system-error core used by other jco-std Node shims. No
+WIT capability is required. Error classes, codes, and documented system fields
+are compatibility targets; exact stack frames and source positions remain
+engine-specific.</p>
+<h3 id="assert"><a class="header" href="#assert">Assert</a></h3>
+<p>Jco keeps its own assert implementation because the assertion namespace is a
+coherent system: comparison semantics, callable/default/strict identities,
+<code>AssertionError</code>, and error matching must work together (and can change across
+versions).</p>
+<p>The implementation covers Node 24’s public module surface and comparison of
+cycles, Maps, Sets, typed arrays, errors, symbols, and other built-in families.
+The deprecated <code>CallTracker</code> API throws immediately. The deprecated multi-argument
+form of <code>assert.fail()</code> also throws immediately, while its current zero- and
+one-argument forms remain available.</p>
+<h3 id="path-and-wasi-capabilities"><a class="header" href="#path-and-wasi-capabilities">Path and WASI capabilities</a></h3>
+<p>Path manipulation is portable, but <code>path.resolve()</code> and related operations need a
+current working directory.</p>
+<p>Jco obtains that value through <code>wasi:cli/environment@0.2.x</code>, so the selected WIT
+world must import exactly one compatible version when it uses <code>node:path</code>:</p>
+<pre><code class="language-wit">world app {
+  import wasi:cli/environment@0.2.6;
+  // component imports and exports...
+}
+</code></pre>
+<p>Jco selects the adapter matching the version in the world. A component that only
+uses capability-free built-ins such as assert, Buffer, or querystring does not
+need this import.</p>
+<h3 id="string-decoder"><a class="header" href="#string-decoder">String decoder</a></h3>
+<p>Bundled source can use the documented Node 24 streaming decoder directly:</p>
+<pre><code class="language-js">import { Buffer } from "node:buffer";
+import { StringDecoder } from "node:string_decoder";
+
+const decoder = new StringDecoder("utf8");
+
+export function decode() {
+  return decoder.write(Buffer.from([0xf0, 0x9f])) +
+    decoder.end(Buffer.from([0x8c, 0x8d]));
+}
+</code></pre>
+<p>Jco maps the import to a guest-local implementation based on Node 24.20.0. It
+retains incomplete UTF-8, UTF-16LE, base64, and base64url groups between calls,
+supports Node’s encoding aliases, and accepts strings or any <code>ArrayBufferView</code>.
+It reuses the audited Buffer core already used by <code>node:buffer</code>; it does not add a
+WIT import, callback export, host adapter, or JSPI operation.</p>
+<p>Because the adapter is selected only when bundled code resolves
+<code>node:string_decoder</code>, source graphs that do not import it pay no decoder code or
+initialization cost. The legacy bare <code>string_decoder</code> specifier is deliberately
+not intercepted.</p>
+<h3 id="child-processes-and-host-capabilities"><a class="header" href="#child-processes-and-host-capabilities">Child processes and host capabilities</a></h3>
+<p>A WebAssembly guest cannot spawn a process itself. When bundled source imports
+<code>node:child_process</code>, Jco ensures that the selected world declares the dedicated
+interface:</p>
+<pre><code class="language-wit">world app {
+  import jco:node/child-process@0.1.0;
+  // component imports and exports...
+}
+</code></pre>
+<p>If the selected world does not already contain the import, Jco edits its <code>.wit</code>
+file in place, adds a comment identifying the generated line, installs the
+interface definition under <code>deps/jco-node-0.1.0</code>, and prints a CLI warning naming
+the changed files. This makes the capability change visible in the application’s
+source control. <code>--world</code> is honored when a package defines multiple worlds, and
+repeated componentization does not add duplicate imports or dependencies.</p>
+<p>The interface definition also ships in <code>jco-std</code> under <code>wit/node-0.1.0</code>.
+Declaring or generating the import does not grant host access: Jco’s default
+transpilation map uses a provider that throws
+<code>ERR_JCO_CHILD_PROCESS_ADAPTER_REQUIRED</code>. An application must make the security
+decision explicitly, for example by mapping the Node host provider:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/child-process@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/child-process/host/node'
+</code></pre>
+<p>That produces the call path guest <code>node:child_process</code> → WIT capability → host
+adapter → Node <code>node:child_process</code>.</p>
+<p>The current interface supports <code>spawnSync</code>, <code>execFileSync</code>, and <code>execSync</code>,
+including buffered input/output, encoding, cwd, environment, shell, stdio,
+timeout, signal, identity, and Windows options. <code>spawn</code>, callback-based <code>exec</code>
+and <code>execFile</code>, <code>ChildProcess</code>, and <code>fork</code>/IPC are present but throw
+<code>ERR_JCO_UNSUPPORTED_NODE_API</code>. A synchronous WIT function cannot faithfully
+carry Node callbacks, lifecycle events, or interactive streams; those APIs stay
+explicitly unavailable until the capability grows an asynchronous resource and
+stream model.</p>
+<h3 id="clusters-and-host-capabilities"><a class="header" href="#clusters-and-host-capabilities">Clusters and host capabilities</a></h3>
+<p>A guest has no process model, so <code>node:cluster</code> follows the same pattern as
+<code>node:child_process</code>. When bundled source imports it, Jco ensures the selected world
+declares the interface, editing the <code>.wit</code> file in place, installing the definition under
+<code>deps/jco-node-0.1.0</code>, and printing a CLI warning naming the changed files:</p>
+<pre><code class="language-wit">world app {
+  import jco:node/cluster@0.1.0;
+  // component imports and exports...
+}
+</code></pre>
+<p>Declaring or generating the import does not grant host access. Jco’s default
+transpilation map uses a provider that throws <code>ERR_JCO_CLUSTER_ADAPTER_REQUIRED</code>, so an
+application must make the security decision explicitly, for example by mapping the Node
+host provider:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/cluster@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/cluster/host/node'
+</code></pre>
+<p>That produces the call path guest <code>node:cluster</code> → WIT capability → host adapter → Node
+<code>node:cluster</code>. Because a transpiled component is itself a Node process, <code>cluster.fork()</code>
+re-executes the entry, so a forked worker runs the component again and observes itself as
+a worker.</p>
+<p>Two differences from Node are unavoidable:</p>
+<ul>
+<li><strong>Event timing.</strong> Node delivers cluster events on its event loop. A guest cannot be
+called back across the host boundary, so events are queued by the host and emitted
+when the guest next touches the module; <code>cluster.pump()</code> drains them on demand.</li>
+<li><strong>Messages cross as JSON.</strong> WIT has no dynamic value type, so values JSON cannot
+represent – functions, symbols, cycles, <code>BigInt</code> – are rejected rather than
+silently altered.</li>
+</ul>
+<p>These throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code> rather than failing quietly:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>API</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td><code>worker.process</code></td><td>A <code>ChildProcess</code> handle cannot cross the component boundary.</td></tr>
+<tr><td><code>listening</code> event, handle sharing</td><td>Cluster distributes Node <code>net</code> handles; guest servers are <code>wasi:sockets</code>, so nothing hooks them. <code>SCHED_RR</code> is accepted but does not distribute guest connections.</td></tr>
+<tr><td><code>setupPrimary({ exec, execArgv, stdio, uid, gid, inspectPort, serialization })</code></td><td>These configure the host runner executing the component, not a guest file.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>cluster.isMaster</code> and <code>cluster.setupMaster()</code> are deprecated in Node, so they throw
+<code>ERR_JCO_UNSUPPORTED_DEPRECATED_NODE_API</code> and point at <code>isPrimary</code>/<code>setupPrimary</code>.</p>
+<h3 id="console-and-host-capabilities"><a class="header" href="#console-and-host-capabilities">Console and host capabilities</a></h3>
+<p>Writing to a console is a host capability, not a portable one: a component has no
+stdout of its own. <code>node:console</code> therefore resolves against
+<code>jco:node/console@0.1.0</code>, which an application must provide.</p>
+<p>It is <strong>denied by default</strong>. Transpiling maps the capability to jco-std’s deny
+host unless told otherwise, and every call – <code>write</code>, <code>isTerminal</code>, <code>colorDepth</code>
+– throws <code>ERR_JCO_CONSOLE_ADAPTER_REQUIRED</code>. That is deliberate: a component that
+silently discarded its output would be harder to diagnose than one that says the
+capability is missing.</p>
+<p>To grant it, map the interface to a provider. jco-std ships one for Node, which
+writes through to the real <code>process.stdout</code>/<code>process.stderr</code> and reports their TTY
+status and color depth:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/console@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/console/host/node'
+</code></pre>
+<p>Formatting is done in the guest – <code>Console</code>, the <code>log</code>/<code>warn</code>/<code>error</code> family,
+<code>group</code> indentation, <code>count</code>, <code>time</code>, <code>table</code> and <code>dir</code> all run guest-side, and only
+the finished string crosses the boundary.</p>
+<h3 id="filesystem-and-host-capabilities"><a class="header" href="#filesystem-and-host-capabilities">Filesystem and host capabilities</a></h3>
+<p><code>node:fs</code> and <code>node:fs/promises</code> use one <code>jco:node/fs@0.1.0</code> host capability.
+When either specifier occurs in bundled source, Jco adds a missing import to the
+selected world, installs <code>fs.wit</code> under <code>deps/jco-node-0.1.0</code>, and prints a CLI
+warning to alert to the fact that a WIT dependency has been added.</p>
+<p>The default filesystem host provider always throws <code>ERR_JCO_FS_ADAPTER_REQUIRED</code>.
+To use the passthrough NodeJS host provider you can map it in:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/fs@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/fs/host/node'
+</code></pre>
+<p>The resulting call path for filesystem function is:</p>
+<ol>
+<li>guest <code>node:fs</code></li>
+<li>WIT capability</li>
+<li>host adapter</li>
+<li>NodeJS builtins</li>
+</ol>
+<p>The Node provider delegates to Node 24’s synchronous operations; guest callback APIs
+queue their callbacks on a microtask, and promise APIs share the same descriptor
+state through promise <code>FileHandle</code>s.</p>
+<p>Common file and directory operations, metadata, directory entries, scalar and
+vector descriptor I/O, and their callback/promise facades are supported.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>APIs whose contract requires long-lived streams or event sources are not yet supported
+– including <code>ReadStream</code>, <code>WriteStream</code>, <code>Utf8Stream</code>, <code>watch</code>, <code>watchFile</code>, and
+<code>openAsBlob</code>.</p>
+<p>These functions currently throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code> because the typed WIT
+interface does not model those resources.</p>
+</blockquote>
+<h3 id="os-and-host-capabilities"><a class="header" href="#os-and-host-capabilities">OS and host capabilities</a></h3>
+<p>A WebAssembly guest has no view of the machine it runs on. When bundled source
+imports <code>node:os</code>, Jco ensures that the selected world declares the dedicated
+interface, following the same in-place WIT editing described for
+<code>node:child_process</code>:</p>
+<pre><code class="language-wit">world app {
+  import jco:node/os@0.1.0;
+  // component imports and exports...
+}
+</code></pre>
+<p>Declaring or generating the import does not grant host access: Jco’s default
+transpilation map uses a provider that fails every inspecting or mutating call
+with <code>ERR_JCO_OS_ADAPTER_REQUIRED</code>. Static POSIX values that reveal no machine
+state – <code>EOL</code>, <code>devNull</code>, and <code>constants</code> – resolve without a provider, so the
+module can be imported and used for its constants even when access is denied. An
+application must make the security decision explicitly, for example by mapping
+the Node host provider:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/os@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/os/host/node'
+</code></pre>
+<p>That produces the call path guest <code>node:os</code> → WIT capability → host adapter →
+Node <code>node:os</code>.</p>
+<p>The interface supports <code>arch</code>, <code>availableParallelism</code>, <code>cpus</code>, <code>endianness</code>,
+<code>freemem</code>, <code>getPriority</code>, <code>homedir</code>, <code>hostname</code>, <code>loadavg</code>, <code>machine</code>,
+<code>networkInterfaces</code>, <code>platform</code>, <code>release</code>, <code>setPriority</code>, <code>tmpdir</code>, <code>totalmem</code>,
+<code>type</code>, <code>uptime</code>, <code>userInfo</code>, and <code>version</code>, with Node’s argument validation and
+<code>ERR_SYSTEM_ERROR</code> reconstruction for failing calls.</p>
+<h3 id="async-hooks-and-synchronous-scopes"><a class="header" href="#async-hooks-and-synchronous-scopes">Async hooks and synchronous scopes</a></h3>
+<p><code>AsyncLocalStorage</code> works within a synchronous scope: <code>run</code>, <code>getStore</code>, <code>exit</code>, <code>enterWith</code>,
+nesting, <code>snapshot</code> and <code>bind</code> all behave as Node does, and <code>AsyncResource</code> binds to the context it
+was constructed in.</p>
+<p>What it cannot do is carry a store across an asynchronous boundary. <code>await</code> resolves through the
+engine’s internal <code>PerformPromiseThen</code>, which JavaScript cannot intercept – patching
+<code>Promise.prototype.then</code> does not see it – and StarlingMonkey exposes no TC39 <code>AsyncContext</code> to
+carry the value instead.</p>
+<p>Rather than return an empty store after an <code>await</code>, Jco refuses at the call site: any callback
+given to <code>run</code>, <code>exit</code>, <code>withScope</code> or a snapshot that returns a promise throws
+<code>ERR_JCO_UNSUPPORTED_NODE_API</code>, naming the reason. A failure at the call site is easier to act on
+than a store that silently disappears somewhere else.</p>
+<p><code>createHook</code>, <code>executionAsyncId</code>, <code>triggerAsyncId</code> and <code>executionAsyncResource</code> describe the async
+resource graph and always throw: nothing tracks that graph in a component.</p>
+<h3 id="domains"><a class="header" href="#domains">Domains</a></h3>
+<p><code>node:domain</code> is Stability 0 – deprecated in its entirety – and Jco implements none of it. Its
+purpose is routing errors across asynchronous boundaries, which a component cannot do in any case
+(see the async hooks section).</p>
+<p>It still resolves rather than failing as an unknown import, so the error names the reason and a way
+forward instead of reading <code>Could not resolve 'node:domain'</code>. Importing is fine; every use –
+<code>create()</code>, <code>createDomain()</code>, <code>new Domain()</code>, and reading <code>active</code> or <code>_stack</code> – throws
+<code>ERR_JCO_UNSUPPORTED_DEPRECATED_NODE_API</code>, pointing at <code>AsyncLocalStorage</code> for carrying context.</p>
+<p><code>active</code> and <code>_stack</code> are reachable on the default import only. An ES module binding cannot throw
+on read, so <code>import { active } from "node:domain"</code> fails at build time instead.</p>
+<h3 id="foreign-function-interface-nodejs-v26"><a class="header" href="#foreign-function-interface-nodejs-v26">Foreign function interface (NodeJS v26+)</a></h3>
+<p><code>node:ffi</code> lets a component call native code on the host.</p>
+<p>As WASI has no dynamic loader and a component has no host address space, this is host-backed, like
+<code>node:child_process</code>, and is <strong>denied by default</strong>.</p>
+<p>To use the NodeJS passthrough version, you can map it in:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/ffi@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/26.x.x/ffi/host/node'
+</code></pre>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>The host adapter forwards to the runtime’s real <code>node:ffi</code>, so the runtime
+must itself be Node 26 started with <code>--experimental-ffi</code>.</p>
+<p>Without it, calls fail with a message naming the version and the flag rather
+than a missing-module error.</p>
+</blockquote>
+<p>using the load-call-read-write cycle would look something liek this:</p>
+<pre><code class="language-js">import { DynamicLibrary, exportString, getInt32, setInt32, toString } from 'node:ffi';
+
+// null resolves symbols from the host process image, which links libc.
+const lib = new DynamicLibrary(null);
+const malloc = lib.getFunction('malloc', { arguments: ['uint64'], return: 'pointer' });
+const strlen = lib.getFunction('strlen', { arguments: ['pointer'], return: 'uint64' });
+
+const pointer = malloc(64n);
+setInt32(pointer, 0, 123456);
+getInt32(pointer, 0); // 123456, read back out of host memory
+exportString('hello ffi', pointer, 64);
+strlen(pointer); // 9n -- native code reading what the guest wrote
+toString(pointer); // "hello ffi"
+</code></pre>
+<p>Pointers cross as <code>bigint</code>, matching NodeJS.</p>
+<p>Errors keep NodeJS’s own codes, so <code>ERR_FFI_LIBRARY_CLOSED</code> and friends behave as they would on Node.</p>
+<h4 id="nodeffi-incompatibilities"><a class="header" href="#nodeffi-incompatibilities"><code>node:ffi</code> incompatibilities</a></h4>
+<p>These are refused guest-side, before the host is reached, because a WebAssembly component
+cannot express them:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Surface</th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td><code>getRawPointer(buffer)</code></td><td>Guest memory is not mapped into the host address space, so a component’s buffer has no host address. Any number returned would be a lie native code then dereferences.</td></tr>
+<tr><td><code>registerCallback()</code>, <code>unregisterCallback()</code>, <code>refCallback()</code>, <code>unrefCallback()</code></td><td>A native callback is a function pointer the host would call back into the guest through, which the component boundary cannot carry.</td></tr>
+<tr><td><code>toBuffer(p, n, false)</code>, <code>toArrayBuffer(p, n, false)</code></td><td><code>copy: false</code> asks for a live view into host memory. Omit the argument for the copy Node returns by default.</td></tr>
+<tr><td>A <code>buffer</code>, <code>arraybuffer</code>, or <code>function</code> <strong>argument type</strong></td><td>A buffer argument would be copied, so native code writing through the pointer would write into a copy the guest never sees – silently. Declare a <code>pointer</code> and use <code>toBuffer</code>/<code>exportBuffer</code>, which copy explicitly. Refused when the signature is declared, so the message names the type.</td></tr>
+</tbody>
+</table>
+</div>
+<h4 id="nodeffis-use-of-suffix"><a class="header" href="#nodeffis-use-of-suffix"><code>node:ffi</code>’s use of <code>suffix</code></a></h4>
+<p><code>suffix</code> comes from the host, but not at module load: a component’s top-level code runs under
+Wizer, which refuses imported calls outright (“You cannot call arbitrary imported functions during
+Wizer initialization”).</p>
+<p><code>suffix</code> is seeded with <code>"so"</code> and replaced the first time the guest touches
+the host – or on the first read of <code>ffi.suffix</code>, which syncs before answering.</p>
+<p>The one stale window is a destructured <code>import { suffix }</code> read before any FFI call, which is also
+the documented <code>dlopen(`./lib.${suffix}`)</code> idiom.</p>
+<p>The host adapter therefore lets the application set it, which is the reliable way to
+serve a guest that names <code>.dylib</code> or <code>.dll</code> files:</p>
+<pre><code class="language-js">import { setSuffix } from '@bytecodealliance/jco-std/wasi/0.2.x/node/26.x.x/ffi/host/node';
+
+setSuffix('dylib'); // before instantiating the component
+</code></pre>
+<p>Note that you may not need to change the suffix if the runtime already has it set properly, as
+<code>suffix</code> defaults to the runtime’s own <code>ffi.suffix</code>.</p>
+<h3 id="inspector"><a class="header" href="#inspector">Inspector</a></h3>
+<p><code>node:inspector</code> (and <code>node:inspector/promises</code>) exposes the V8 inspector: a <code>Session</code> speaking the
+Chrome DevTools Protocol, the inspector <code>console</code>, and the experimental <code>Network</code>/<code>DOMStorage</code>
+broadcast namespaces. The inspector is host machinery – a WebSocket server and a protocol
+dispatcher wired into the running isolate – so WASI cannot express it. Like <code>node:child_process</code>,
+it is host-backed and <strong>denied by default</strong>.</p>
+<p>Map it to the Node passthrough to grant it:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/inspector@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/inspector/host/node'
+</code></pre>
+<p>The guest code is ordinary Node:</p>
+<pre><code class="language-js">import { Session } from "node:inspector/promises";
+
+const session = new Session();
+session.connect();
+const { result } = await session.post("Runtime.evaluate", { expression: "6 * 7" });
+result.value;   // 42, evaluated in the host isolate
+</code></pre>
+<p>Argument validation, session state, the <code>EventEmitter</code> surface, and error reconstruction all run
+guest-side, so <code>ERR_INSPECTOR_NOT_CONNECTED</code>, <code>ERR_INSPECTOR_ALREADY_CONNECTED</code>,
+<code>ERR_INVALID_ARG_TYPE</code>, and the protocol’s <code>ERR_INSPECTOR_COMMAND</code> all match Node exactly. CDP
+payloads cross the boundary as JSON; the inspector <code>console</code> forwards its arguments as JSON too,
+which is best-effort for functions, symbols, and cycles.</p>
+<h4 id="the-host-calls-back-into-the-component"><a class="header" href="#the-host-calls-back-into-the-component">The host calls back into the component</a></h4>
+<p>The inspector’s two callbacks – a <code>post</code> response and a session notification – run the other way,
+from host to guest. A component cannot implement a resource declared on an <em>imported</em> interface (its
+methods would run host-side), so the callbacks are a guest-<strong>exported</strong> interface,
+<code>jco:node/inspector-callbacks@0.1.0</code>, holding one resource per callback kind: a one-shot
+<code>post-callback</code> and a long-lived <code>notification-listener</code>. When bundled source imports
+<code>node:inspector</code>, Jco adds both the <code>import jco:node/inspector@0.1.0;</code> and the matching
+<code>export jco:node/inspector-callbacks@0.1.0;</code> to the selected world, and bundles the JS export
+alongside the entry – neither is written by hand.</p>
+<p>The embedder wires the exported interface to the host adapter after instantiation:</p>
+<pre><code class="language-js">import * as inspectorHost from "@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/inspector/host/node";
+import * as component from "./transpiled/component.js";
+
+inspectorHost.attachCallbacks(component.inspectorCallbacks);
+</code></pre>
+<p>Two timing rules follow from the component model, which forbids calling into a component while a
+task is already active in it:</p>
+<ul>
+<li><strong>In-isolate <code>post</code> responses are synchronous.</strong> <code>Runtime.evaluate</code>, <code>Debugger.*</code>, and the other
+in-isolate methods resolve during the post call, so the host returns the response directly and an
+awaited <code>Session.post</code> never needs a re-entrant callback. This is the same behavior as Node, which
+also fires those callbacks synchronously.</li>
+<li><strong>Notifications arrive between guest tasks</strong>, like <code>node:cluster</code>’s events: the host queues each
+notification and delivers it once no exported call is in flight, never into a suspended <code>await</code>.</li>
+</ul>
+<h3 id="modules"><a class="header" href="#modules">Modules</a></h3>
+<p><code>node:module</code> splits cleanly in two, and the split is not about effort.</p>
+<p><strong>There is no module loader in a component.</strong> <code>jco componentize</code> bundles the whole graph ahead of
+time, and StarlingMonkey cannot compile or link a module that was not present at build time – no
+<code>dlopen</code>, no filesystem, no loader to hook. No host capability would fix this: the missing piece is
+the guest engine’s ability to instantiate new code. So every entry point whose job is to load
+something throws <code>ERR_JCO_UNSUPPORTED_NODE_API</code> and says why:</p>
+<p><code>register</code> · <code>registerHooks</code> · <code>runMain</code> · <code>findPackageJSON</code> · <code>stripTypeScriptTypes</code> ·
+<code>setSourceMapsSupport</code> · <code>Module.prototype.require</code> / <code>load</code> / <code>_compile</code> · and the <code>_*</code> loader
+internals (<code>_load</code>, <code>_resolveFilename</code>, <code>_findPath</code>, <code>_nodeModulePaths</code>, and the rest).</p>
+<p><strong>Everything else is real</strong>, because it is classification or arithmetic:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Surface</th><th>Behavior</th></tr>
+</thead>
+<tbody>
+<tr><td><code>builtinModules</code>, <code>isBuiltin</code></td><td>Node 24’s list, verbatim. <code>isBuiltin</code> agrees with Node on every builtin in every spelling, including prefix-only ones – <code>isBuiltin("node:test")</code> is true and <code>isBuiltin("test")</code> is false</td></tr>
+<tr><td><code>SourceMap</code></td><td>Implemented in full: VLQ decoding, <code>findEntry</code>, <code>findOrigin</code>, <code>payload</code>, <code>lineLengths</code></td></tr>
+<tr><td><code>wrap</code>, <code>wrapper</code></td><td>Deprecated upstream but pure string work, so they behave as Node’s do, including <code>wrap</code> reading a mutated <code>wrapper</code> live</td></tr>
+<tr><td><code>constants</code>, <code>findSourceMap</code>, <code>getSourceMapsSupport</code>, <code>getCompileCacheDir</code>, <code>flushCompileCache</code>, <code>syncBuiltinESMExports</code></td><td>Exact, down to Node’s null-prototype return objects</td></tr>
+<tr><td><code>globalPaths</code></td><td><code>[]</code> – a true statement, not a refusal: there is no <code>$HOME/.node_modules</code> to search</td></tr>
+<tr><td><code>enableCompileCache</code></td><td>Reports <code>{ status: FAILED, message }</code>. Node’s own protocol for “could not”, so callers that branch on <code>status</code> keep working instead of catching</td></tr>
+<tr><td><code>new Module(id)</code></td><td>Constructs, with Node’s own-property shape. Its <em>methods</em> are what need a loader</td></tr>
+</tbody>
+</table>
+</div>
+<h4 id="createrequire"><a class="header" href="#createrequire"><code>createRequire</code></a></h4>
+<p><code>createRequire()</code> <strong>succeeds</strong>. Code routinely writes <code>const require = createRequire(import.meta.url)</code>
+at module top level and only calls it on some paths; refusing at creation would break modules that
+require nothing.</p>
+<p>Calling the returned <code>require()</code> refuses and points at static <code>import</code>. But <code>require.resolve</code> is not
+a refusal – it answers truthfully:</p>
+<pre><code class="language-js">const require = createRequire(import.meta.url);
+require.resolve("node:path");   // "node:path", exactly as Node answers
+require.resolve("lodash");      // throws MODULE_NOT_FOUND -- which is the truth here
+require.cache;                  // genuinely empty
+require.main;                   // genuinely undefined
+</code></pre>
+<h4 id="a-caveat-on-builtinmodules"><a class="header" href="#a-caveat-on-builtinmodules">A caveat on <code>builtinModules</code></a></h4>
+<p>It reports Node’s list, not the modules Jco resolves. <code>isBuiltin</code> asks “is this a Node builtin?”,
+which is a classification question, so answering for Node is the faithful thing. A guest that writes
+<code>if (isBuiltin(x)) require(x)</code> therefore gets a true answer followed by a refusal. The table at the
+top of this page is what says which builtins a component can actually import.</p>
+<h3 id="diagnostics-channels"><a class="header" href="#diagnostics-channels">Diagnostics channels</a></h3>
+<p>Publish/subscribe for instrumentation, entirely in-process, so it needs no WIT capability. Channels
+are interned by name: a publisher and a subscriber that never share a reference still meet on the
+same object.</p>
+<p><code>TracingChannel</code> is implemented in full – <code>traceSync</code>, <code>tracePromise</code> and <code>traceCallback</code>, with
+the <code>start</code>/<code>end</code>/<code>asyncStart</code>/<code>asyncEnd</code>/<code>error</code> sub-channels emitted in Node’s order.</p>
+<p><code>Channel.bindStore</code> accepts anything offering <code>run(value, fn)</code>, which includes jco-std’s
+<code>AsyncLocalStorage</code>. Stores are therefore scoped synchronously: a bound store is visible while
+subscribers run and does not follow an <code>await</code>. See the async hooks section above for why.</p>
+<h3 id="events"><a class="header" href="#events">Events</a></h3>
+<p><code>node:events</code> is two pieces. The <code>EventEmitter</code> itself comes from unenv, audited against Node 24:
+<code>on</code>/<code>emit</code>, one-shot <code>once</code>, listener ordering under <code>prependListener</code>, <code>eventNames</code>,
+<code>removeAllListeners</code>, the per-emitter max-listener methods, and an unhandled <code>error</code> throwing all
+match Node, as do <code>once()</code>, <code>on()</code>’s async iterator, <code>getEventListeners</code>, <code>addAbortListener</code> and
+<code>EventEmitterAsyncResource</code>.</p>
+<p>Three module-level functions do not, and Jco implements them in jco-std rather than exporting
+something that fails when called:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Entry point</th><th>unenv</th><th>Jco</th></tr>
+</thead>
+<tbody>
+<tr><td><code>events.listenerCount(emitter, eventName)</code></td><td>throws <code>[unenv] node:events.listenerCount is not implemented yet!</code></td><td>delegates to the emitter’s own <code>listenerCount</code>, as Node does, so a subclass that overrides it is honored</td></tr>
+<tr><td><code>events.setMaxListeners(n[, ...targets])</code></td><td>throws <code>[unenv] node:events.setMaxListeners is not implemented yet!</code></td><td>sets the limit on <code>EventEmitter</code>s and <code>EventTarget</code>s, or the process-wide default when given no targets</td></tr>
+<tr><td><code>events.getMaxListeners(target)</code></td><td>throws for an <code>EventTarget</code>; only handles emitters</td><td>reads either, falling back to the current default</td></tr>
+</tbody>
+</table>
+</div>
+<p>Argument validation matches Node’s, <code>ERR_INVALID_ARG_TYPE</code> and <code>ERR_OUT_OF_RANGE</code> messages
+included.</p>
+<p>Node’s module object <em>is</em> the <code>EventEmitter</code> class, so <code>events === events.EventEmitter</code> holds here
+too: the adapter keeps the class as the default export, and installs the three functions above as
+statics on it so both access paths reach the working versions.</p>
+<p>Note for anyone reading jco-std: it carries a separate, deliberately minimal <code>EventEmitter</code> of its
+own for shims such as <code>node:cluster</code>. jco-std does not depend on unenv, and shim code importing a
+<code>node:*</code> builtin would rely on a bundler rewriting it, which is not true of every way jco-std is
+consumed. The two are independent by design.</p>
+<h3 id="dns-and-host-capabilities"><a class="header" href="#dns-and-host-capabilities">DNS and host capabilities</a></h3>
+<p><code>node:dns</code> and <code>node:dns/promises</code> share one guest implementation and the
+<code>jco:node/dns@0.1.0</code> capability. Jco adds that import and its <code>dns.wit</code>
+dependency when bundled source uses either specifier. The default provider throws
+<code>ERR_JCO_DNS_ADAPTER_REQUIRED</code>; applications opt into Node name resolution with:</p>
+<pre><code class="language-console">jco transpile component.wasm \
+  --map 'jco:node/dns@0.1.0=@bytecodealliance/jco-std/wasi/0.2.x/node/24.x.x/dns/host/node'
+</code></pre>
+<p>The WIT interface represents each DNS operation as a named, typed function; it
+does not tunnel requests through a serialized dispatcher. The Node provider calls
+the real asynchronous <code>node:dns/promises</code> operations directly. When an application
+supplies a DNS host map, Jco automatically enables JSPI for every function in
+<code>jco:node/dns@0.1.0</code>. The Preview 2 WIT calls therefore remain synchronous from the
+guest’s perspective without blocking Node’s event loop or creating a worker for
+each query. Because any component export may transitively call DNS, mapped
+components expose promise-returning exports that JavaScript hosts must await.
+Callback APIs retain callback delivery in the guest, and the promises subpath
+shares server and default-result-order state with the main module.</p>
+<p><code>Resolver.cancel()</code> throws <code>ERR_JCO_UNSUPPORTED_NODE_API</code>. The synchronous WIT
+boundary does not expose an outstanding c-ares request that a later guest call
+could cancel. The provider boundary otherwise remains Node-independent, leaving
+room for a future browser implementation.</p>
+<h3 id="http-and-selectable-implementations"><a class="header" href="#http-and-selectable-implementations">HTTP and selectable implementations</a></h3>
+<p>The <code>node:http</code> adapter implements both client and server NodeJS HTTP APIs,
+with outbound <code>request()</code> and <code>get()</code> calls with Node-style <code>ClientRequest</code>
+and buffered <code>IncomingMessage</code> objects along with <code>http.Server</code>.</p>
+<p>As this API obviously requires access to the outside world of some sort, and
+there are actually many ways to achieve that on the host side, you must select
+the host implementation during componentization:</p>
+<pre><code class="language-console">jco componentize component.js --wit wit --bundle \
+  --with-nodejs-http-via wasi-sockets -o component.wasm
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Component boundary</th></tr>
+</thead>
+<tbody>
+<tr><td><code>direct</code> (default)</td><td>Typed <code>jco:node/http@0.1.0</code>; denied by default, with an opt-in Node <code>node:http</code> provider.</td></tr>
+<tr><td><code>wasi-sockets</code></td><td>Preview 2 DNS lookup, TCP sockets, streams, and pollables; HTTP/1.1 framing and parsing live in the guest.</td></tr>
+<tr><td><code>wasi-http</code></td><td>Preview 2 <code>wasi:http/outgoing-handler</code> and <code>wasi:http/types</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Jco injects only the selected mode’s missing imports into the selected world. In
+direct mode it also injects the <code>jco:node/http-callbacks@0.1.0</code> export and
+re-bundles the component entry with the matching guest callback implementation.
+Generated declarations include comments, pinned dependencies are installed under
+<code>wit/deps</code>, and Jco warns about the visible WIT changes. Existing declarations,
+including aliases, are preserved and repeated componentization is idempotent.</p>
+<p>The <code>direct</code> implementation is asynchronous; Jco configures its typed request,
+listen, close, and connection-count imports for JSPI so they appear synchronous
+to the Preview 2 guest without a worker. Direct and <code>wasi-sockets</code> implement
+clients and servers. <code>wasi-http</code> implements clients and rejects server
+construction immediately because outgoing-handler cannot listen for arbitrary
+connections.</p>
+<blockquote class="blockquote-tag blockquote-tag-warning">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M6.457 1.047c.659-1.234 2.427-1.234 3.086 0l6.082 11.378A1.75 1.75 0 0 1 14.082 15H1.918a1.75 1.75 0 0 1-1.543-2.575Zm1.763.707a.25.25 0 0 0-.44 0L1.698 13.132a.25.25 0 0 0 .22.368h12.164a.25.25 0 0 0 .22-.368Zm.53 3.996v2.5a.75.75 0 0 1-1.5 0v-2.5a.75.75 0 0 1 1.5 0ZM9 11a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z"></path></svg>Warning</p>
+<p>All modes currently buffer complete request and response bodies.</p>
+</blockquote>
+<p>Connection pooling, upgrades, CONNECT tunnels, and HTTPS are explicit gaps.
+Unavailable operations throw <code>ERR_JCO_UNSUPPORTED_NODE_API</code> rather than silently
+doing nothing.</p>
+<h3 id="http2"><a class="header" href="#http2">HTTP/2</a></h3>
+<p>Client and server code uses Node’s normal session and stream APIs:</p>
+<pre><code class="language-js">import { connect, createServer } from 'node:http2';
+
+export function requestStatus(authority) {
+    const session = connect(authority);
+    const stream = session.request({ ':path': '/status' });
+    stream.end();
+    return session;
+}
+
+export const server = createServer((request, response) =&gt; {
+    response.writeHead(200, { 'content-type': 'text/plain' });
+    response.end(`received ${request.url}`);
+});
+</code></pre>
+<p>Select its implementation independently:</p>
+<pre><code class="language-console">jco componentize component.js --wit wit --bundle \
+  --with-nodejs-http2-via direct -o component.wasm
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Behavior</th></tr>
+</thead>
+<tbody>
+<tr><td><code>direct</code> (default)</td><td>Typed <code>jco:node/http2@0.1.0</code>, denied by default; an opt-in Node host uses real h2c and TLS/ALPN clients and servers.</td></tr>
+<tr><td><code>wasi-sockets</code></td><td>Cleartext prior-knowledge HTTP/2 (<code>h2c</code>) clients and TCP servers, with guest-side framing, HPACK, settings, ping, reset, and stream/connection flow control.</td></tr>
+<tr><td><code>wasi-http</code></td><td>Rejects sessions and servers: outgoing-handler cannot expose observable Node sessions, stream control, or arbitrary inbound listeners.</td></tr>
+</tbody>
+</table>
+</div>
+<p>By default, the provider rejects both <code>connect()</code> and server construction with
+<code>ERR_JCO_HTTP2_ADAPTER_REQUIRED</code>.</p>
+<p><code>direct</code> mode models sessions, streams, and servers as typed host-owned WIT
+resources, with a passthrough implementation to NodeJS underneath. The WIT
+interface used is <code>jco:node/http2-callbacks@0.1.0</code>.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>Under WASI p2, Bodies are currently buffered; low-level sockets, priority,
+push, flow-control windows, and operations that cannot cross the boundary
+throw explicit errors.</p>
+</blockquote>
+<p>The <code>wasi:sockets</code> implementation also deliberately omits server push, HTTP/1.1 <code>Upgrade: h2c</code>,
+Unix-domain sockets, and Node’s arbitrary <code>createConnection</code>/custom duplex
+transport hooks.</p>
+<h3 id="buffer"><a class="header" href="#buffer">Buffer</a></h3>
+<p>The Buffer core comes from <code>unenv</code>’s wrapper around the MIT-licensed Feross
+<a href="https://github.com/feross/buffer"><code>buffer</code></a> implementation. Jco adds the Node-facing module shape,
+one shared <code>globalThis.Buffer</code>, and policy for exports that cannot be faithfully
+provided in the guest.</p>
+<p>Supported behavior includes common text and binary encodings, allocation and
+filling, concatenation, comparison, integer and floating-point IO, searching,
+slicing, copying, swapping, and JSON conversion. <code>atob()</code> and <code>btoa()</code> use runtime
+globals when available and portable Buffer fallbacks otherwise.</p>
+<h4 id="behavioral-limits"><a class="header" href="#behavioral-limits">Behavioral limits</a></h4>
+<p>There are intentional limits:</p>
+<ul>
+<li><code>Buffer()</code> and <code>new Buffer()</code> are deprecated in Node and throw
+<code>ERR_JCO_UNSUPPORTED_DEPRECATED_NODE_API</code>; use <code>Buffer.from()</code>,
+<code>Buffer.alloc()</code>, or <code>Buffer.allocUnsafe()</code> instead.</li>
+<li><code>SlowBuffer</code> is deprecated and throws the same error.</li>
+<li><code>isAscii</code>, <code>isUtf8</code>, <code>resolveObjectURL</code>, and <code>transcode</code> currently throw
+<code>ERR_JCO_UNSUPPORTED_NODE_API</code>.</li>
+<li><code>Blob</code> and <code>File</code> use engine globals when those globals exist; otherwise their
+fallback constructors throw an unsupported-API error.</li>
+<li>The current portable core does not support the <code>base64url</code> encoding.</li>
+</ul>
+<h3 id="querystring"><a class="header" href="#querystring">Querystring</a></h3>
+<p><code>unenv</code>’s querystring implementation is adapted from Node’s MIT-licensed
+implementation and is a strong fit for a component: it is deterministic, mostly
+algorithmic, and needs no operating-system capability. Jco exposes its default
+namespace and the named <code>decode</code>, <code>encode</code>, <code>escape</code>, <code>parse</code>, <code>stringify</code>,
+<code>unescape</code>, and <code>unescapeBuffer</code> exports with Node-compatible alias identities.</p>
+<p>The adapter initializes the same Buffer core as <code>node:buffer</code>. That matters for
+malformed-percent fallback and <code>unescapeBuffer</code>, which use Buffer internally.</p>
+<h2 id="how-jco-evaluates-unenv-modules"><a class="header" href="#how-jco-evaluates-unenv-modules">How Jco evaluates unenv modules</a></h2>
+<h3 id="different-compatibility-goals"><a class="header" href="#different-compatibility-goals">Different compatibility goals</a></h3>
+<p><code>unenv</code> provides a valuable cross-runtime foundation used by browsers, edge
+workers, server frameworks, and other non-Node environments. Its scope is broader
+than Jco’s: for many consumers, preserving an import and providing a conservative
+fallback or no-op is preferable to making a bundle impossible.</p>
+<p>A WebAssembly component has a different contract: Jco must know whether an API is
+algorithmic, backed by a declared WASI capability, dependent on missing Node
+internals, or intentionally mocked.</p>
+<p>Consequently, an unenv compatibility marker or alias is a starting point for
+review rather than an automatic promise of full Node behavior.</p>
+<h3 id="audit-criteria"><a class="header" href="#audit-criteria">Audit criteria</a></h3>
+<p>For each candidate, Jco checks:</p>
+<ul>
+<li>Node 24 export names, aliases, descriptors, types, and deprecations;</li>
+<li>transitive imports and assumptions about <code>process</code>, globals, the event loop, or
+the host platform;</li>
+<li>placeholders, mocks, no-ops, and <code>notImplemented</code> paths;</li>
+<li>differential behavior against Node 24; and</li>
+<li>execution through an actual guest component, not only source inspection or
+generated-bundle string checks.</li>
+</ul>
+<h3 id="upstream-improvements"><a class="header" href="#upstream-improvements">Upstream improvements</a></h3>
+<p>General correctness improvements should be contributed upstream when practical.
+Until an improvement is in the pinned unenv release and passes Jco’s guest tests,
+Jco keeps a stronger local implementation or leaves the module disabled.</p>
+<h2 id="reviewed-modules-that-are-not-enabled"><a class="header" href="#reviewed-modules-that-are-not-enabled">Reviewed modules that are not enabled</a></h2>
+<p>The pinned unenv release currently supplies 55 public <code>node:</code> aliases. Jco exposes
+a reviewed subset through Jco implementations and audited unenv cores. <code>node:ffi</code>
+is not among them at all – it is a Node 26 module, newer than the release unenv
+targets. The other aliases were reviewed but are not automatically resolved.</p>
+<p>The following grouping describes the main blocker, not a permanent judgment about
+the module or upstream project.</p>
+<h3 id="more-semantic-or-dependency-work-needed"><a class="header" href="#more-semantic-or-dependency-work-needed">More semantic or dependency work needed</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Modules</th><th>Why they are not enabled yet</th></tr>
+</thead>
+<tbody>
+<tr><td><code>node:readline</code>, <code>node:readline/promises</code></td><td>Interactive terminal behavior needs real guest streams and input handling; current fallbacks cannot reproduce it.</td></tr>
+<tr><td><code>node:timers/promises</code></td><td>A component-aware timer/event-loop integration is needed for delays, cancellation, and abort signals.</td></tr>
+<tr><td><code>node:trace_events</code>, <code>node:tty</code></td><td>The fallbacks preserve useful shapes, but tracing and terminal detection are synthetic or no-op without runtime integration.</td></tr>
+<tr><td><code>node:url</code></td><td>There is substantial Node-derived code, but its eager <code>node:path</code> dependency adds a WASI environment requirement even for global-only URL use, and its namespace combines modern and legacy APIs that need separate policy.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="host-backed-or-broad-subsystems"><a class="header" href="#host-backed-or-broad-subsystems">Host-backed or broad subsystems</a></h3>
+<p>These modules contain useful portable pieces, but their complete public surfaces
+also require operating-system access, Node internals, an event loop, or a larger
+set of coordinated shims:</p>
+<p><code>node:crypto</code>, <code>node:dgram</code>, <code>node:http2</code>, <code>node:https</code>, <code>node:net</code>,
+<code>node:perf_hooks</code>, <code>node:process</code>, <code>node:repl</code>, <code>node:sqlite</code>, <code>node:stream</code>,
+<code>node:stream/promises</code>, <code>node:stream/web</code>, <code>node:timers</code>,
+<code>node:tls</code>, <code>node:util</code>, <code>node:util/types</code>, <code>node:v8</code>, <code>node:vm</code>, <code>node:wasi</code>,
+<code>node:worker_threads</code>, and <code>node:zlib</code>.</p>
+<h4 id="future-composition"><a class="header" href="#future-composition">Future composition</a></h4>
+<p>This group is not all-or-nothing. A future implementation can combine portable
+upstream algorithms with explicit host capabilities, just as Jco’s path
+implementation combines portable path logic with a WASI environment provider.</p>
+<h3 id="legacy-or-deprecated-modules"><a class="header" href="#legacy-or-deprecated-modules">Legacy or deprecated modules</a></h3>
+<p><code>node:constants</code>, <code>node:punycode</code>, and <code>node:sys</code> are legacy or deprecated
+surfaces. Jco does not enable their functional fallbacks by default. When a
+deprecated API is added for import compatibility, Jco’s policy is to expose an
+immediate, explicit unsupported stub rather than execute the deprecated API.</p>
+<p><code>node:domain</code> is the worked example of that policy: it resolves, matches Node’s
+module shape, and throws from every entry point. See the domain section above.</p>
+<h2 id="what-happens-for-an-unsupported-import"><a class="header" href="#what-happens-for-an-unsupported-import">What happens for an unsupported import</a></h2>
+<p>An unsupported <code>node:</code> import is left unresolved during bundling. This makes the
+missing compatibility visible instead of silently substituting a mock.</p>
+<p>An explicit unsupported function inside an admitted module can be imported,
+but calling that particular function throws a stable Jco error.</p>
+<h3 id="expanding-support"><a class="header" href="#expanding-support">Expanding support</a></h3>
+<p>This distinction lets applications use well-supported portions of modules such as
+Buffer while keeping unavailable behavior easy to diagnose.</p>
+<p>Jco has a clear path to expand support: add or connect a faithful implementation, test it
+against Node and inside both JavaScript component backends, then add the specifier
+to the audited allowlist.</p>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="common-issues"><a class="header" href="#common-issues">Common issues</a></h1>
+<h2 id="componentize-js-0193-fallback"><a class="header" href="#componentize-js-0193-fallback">componentize-js 0.19.3 fallback</a></h2>
+<h3 id="symptom"><a class="header" href="#symptom">Symptom</a></h3>
+<p>While running <code>jco componentize</code>, you may see a warning like this:</p>
+<pre><code class="language-text">warning Falling back to componentize-js 0.19.3 because this component requests Preview 2 WASI packages older than 0.2.10.
+</code></pre>
+<p>If that component is then run on newer Wasmtime releases, especially Wasmtime 42 or newer, you may hit the same isolate crash that was fixed upstream in <code>componentize-js</code> 0.20.0.</p>
+<h3 id="root-cause"><a class="header" href="#root-cause">Root cause</a></h3>
+<p><code>jco</code> normally uses <code>componentize-js</code> 0.20.0 or newer, which includes the upstream fix for <a href="https://github.com/bytecodealliance/ComponentizeJS/issues/224">ComponentizeJS issue #224</a>.</p>
+<p>When the component’s WIT still depends on Preview 2 WASI packages older than <code>0.2.10</code>, <code>jco</code> must fall back to <code>componentize-js</code> <code>0.19.3</code> for compatibility. In practice this usually shows up as <code>wasi:http</code> older than <code>0.2.10</code>, but related dependencies such as <code>wasi:clocks</code>, <code>wasi:random</code>, and <code>wasi:io</code> can force the same fallback. The older <code>componentize-js</code> version does not include the upstream fix, so the crash can reappear.</p>
+<p>For background, see <a href="https://github.com/bytecodealliance/jco/issues/1415">jco issue #1415</a>.</p>
+<h3 id="solution"><a class="header" href="#solution">Solution</a></h3>
+<p>Update <code>wasi:http</code> and any related Preview 2 WASI dependencies to <code>0.2.10</code> or newer, then re-run <code>jco componentize</code>.</p>
+<p>If you manage your WIT dependencies with <a href="https://github.com/bytecodealliance/wasm-pkg-tools"><code>wkg</code></a>, fetching the updated packages can look like this:</p>
+<pre><code class="language-bash">wkg get --format wit wasi:http@0.2.10
+wkg get --format wit wasi:clocks@0.2.10
+wkg get --format wit wasi:random@0.2.10
+wkg get --format wit wasi:io@0.2.10
+</code></pre>
+<p>After updating the packages, make sure your entry WIT file and any vendored dependency files reference the newer versions before componentizing again.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="contributing-to-the-codebase"><a class="header" href="#contributing-to-the-codebase">Contributing to the Codebase</a></h1>
-<p>Development is based on a standard NodeJS workflow, i.e.:</p>
-<pre><code class="language-console">npm install
-npm run build
-npm run test
+<p>Development is based on a standard NodeJS workflow, with <a href="https://pnpm.io"><code>pnpm</code></a> as the package manager, i.e.:</p>
+<pre><code class="language-console">pnpm install
+pnpm run build
+pnpm run test
 </code></pre>
 <h2 id="prerequisites"><a class="header" href="#prerequisites">Prerequisites</a></h2>
 <p>Required prerequisites for building jco include:</p>
 <ul>
 <li><a href="https://www.rust-lang.org/tools/install">Latest stable Rust</a> with the <code>wasm32-wasi</code> target</li>
-<li>Node.js 18+ &amp; npm (https://nodejs.org/en)</li>
+<li><a href="https://nodejs.org/en">Node.js</a> 18+</li>
+<li><a href="https://pnpm.io"><code>pnpm</code></a></li>
 </ul>
 <h3 id="rust-toolchain"><a class="header" href="#rust-toolchain">Rust Toolchain</a></h3>
 <p>The latest Rust stable toolchain can be installed using <a href="https://rustup.rs/">rustup</a>.</p>
@@ -1208,25 +2875,31 @@ rustup target add wasm32-wasi
 <li><code>crates/js-component-bindgen</code>: Rust crate for creating JS component bindgen, published under https://crates.io/crates/js-component-bindgen.</li>
 <li><code>crates/js-component-bindgen-component</code>: Component wrapper crate for the component bindgen. This allows bindgen to be self-hosted in JS.</li>
 <li><code>crates/wasm-tools-component</code>: Component wrapper crate for wasm-tools, allowing jco to invoke various Wasm toolchain functionality and also make it available through the jco API.</li>
-<li><code>src/api.js</code>: The jco API which can be used as a library dependency on npm. Published as https://npmjs.org/package/@bytecodealliance/jco.</li>
-<li><code>src/jco.js</code>: The jco CLI. Published as https://npmjs.org/package/@bytecodealliance/jco.</li>
-<li><code>packages/preview2-shim</code>: The WASI Preview2 host implementations for Node.js &amp; browsers. Published as https://www.npmjs.com/package/@bytecodealliance/preview2-shim.</li>
+<li><code>src/api.ts</code>: The jco API which can be used as a library dependency. It is compiled to <code>dist/api.js</code> and published as <a href="https://npmjs.org/package/@bytecodealliance/jco"><code>@bytecodealliance/jco</code></a>.</li>
+<li><code>src/jco.ts</code>: The jco CLI. It is compiled to <code>dist/jco.js</code> and published as <a href="https://npmjs.org/package/@bytecodealliance/jco"><code>@bytecodealliance/jco</code></a>.</li>
+<li><code>packages/preview2-shim</code>: The WASI Preview2 host implementations for Node.js &amp; browsers. Published as <a href="https://www.npmjs.com/package/@bytecodealliance/preview2-shim"><code>@bytecodealliance/preview2-shim</code></a>.</li>
 <li><code>packages/preview3-shim</code>: The WASI Preview3 host implementations for Node.js</li>
+<li><code>packages/jco-node-fs</code>: Native Node.js filesystem helpers used by the WASI shims.</li>
+<li><code>packages/rolldown-plugin-jco</code>: Rolldown and Rollup plugin for importing WebAssembly Components through Jco.</li>
 </ul>
 <h3 id="files-that-should-be-checked-in"><a class="header" href="#files-that-should-be-checked-in">Files that should be checked in</a></h3>
-<p>The repository is for project related code only – avoid checking in files related to specific platforms or IDEs. One off configuration and/or secrets should of course not be checked in either.</p>
-<p>If there is information/configuration that is important for users or developers to see, include them in documentation and/or examples with appropriate context/explanation.</p>
+<p>The repository is for project related code only – avoid checking in files related to specific platforms or IDEs.
+One off configuration and/or secrets should of course not be checked in either.</p>
+<p>If there is information/configuration that is important for users or developers to see, include them in documentation
+and/or examples with appropriate context/explanation.</p>
 <h2 id="building"><a class="header" href="#building">Building</a></h2>
 <p>To build jco, run:</p>
-<pre><code>npm install
-npm run build
+<pre><code>pnpm install
+pnpm run build
 </code></pre>
 <h2 id="testing"><a class="header" href="#testing">Testing</a></h2>
 <p>There are three test suites in jco:</p>
 <ul>
-<li><code>npm run test</code>: Project-level transpilation, CLI &amp; API tests.</li>
-<li><code>npm run test --workspace packages/preview2-shim</code>: <code>preview2-shim</code> unit tests.</li>
-<li><code>npm run test --workspace packages/preview3-shim</code>: <code>preview3-shim</code> unit tests.</li>
+<li><code>pnpm run test</code>: Project-level transpilation, CLI &amp; API tests.</li>
+<li><code>pnpm run --filter 'packages/preview2-shim' test</code>: <code>preview2-shim</code> unit tests.</li>
+<li><code>pnpm run --filter 'packages/preview3-shim' test</code>: <code>preview3-shim</code> unit tests.</li>
+<li><code>pnpm run --filter 'packages/jco-node-fs' test</code>: Native filesystem helper tests.</li>
+<li><code>pnpm run --filter 'packages/rolldown-plugin-jco' test</code>: Rolldown and Rollup plugin tests.</li>
 <li><code>test/browser.html</code>: Bare-minimum browser validation test.</li>
 <li><code>cargo test</code>: Wasmtime preview2 conformance tests (not currently passing).</li>
 </ul>
@@ -1235,21 +2908,32 @@ npm run build
 <p>Generally, when running <code>jco</code> tests, you will want to build the project <em>first</em> during a test run,
 to ensure the latest version of Rust code (i.e. <code>js-component-bindgen</code> is in use):</p>
 <pre><code>cd packages/jco
-npm run build &amp;&amp; npm run test api.js
+pnpm run build
+pnpm run test api.js
 </code></pre>
 <p>The command above runs a single test file – the name of the file is relative to <code>packages/jco/test</code>.</p>
 </blockquote>
-<h3 id="running-tests-without-bundling"><a class="header" href="#running-tests-without-bundling">Running tests without bundling</a></h3>
-<p>Tests can be run without bundling via <code>npm run build:dev &amp;&amp; npm run test:dev</code>.</p>
+<h3 id="testing-rust-side-bindgen-changes"><a class="header" href="#testing-rust-side-bindgen-changes">Testing Rust-side bindgen changes</a></h3>
+<p>When working on the Rust bindgen crate (<code>crates/js-component-bindgen</code>), you generally must build <code>jco-transpile</code> to see
+changes appear in Jco, along with configuring Jco to use the workspace’s version of <code>jco-transpile</code> rather than a released one:</p>
+<p>In <code>packages/jco/package.json</code>:</p>
+<pre><code class="language-diff">-    "jco-transpile": "X.X.X",
++    "jco-transpile": "workspace:*",
+</code></pre>
+<p>After this has been set, you might run a commands like the following from <code>packages/jco</code>:</p>
+<pre><code class="language-console">pnpm --filter '@bytecodealliance/jco-transpile' build
+pnpm run test future-lifts.js
+</code></pre>
+<p>Ensure to reset the <code>jco-transpile</code> dependency to a published version once you’ve finsihed testing locally</p>
 <h3 id="running-specific-tests"><a class="header" href="#running-specific-tests">Running specific tests</a></h3>
 <p>JS tests are powered by <a href="https://vitest.dev"><code>vitest</code></a>, and a specific test suite can be run by passing
-the filename to <code>npm run test</code>:</p>
+the filename to <code>pnpm run test</code>:</p>
 <pre><code class="language-console">cd packages/jco
-npm run test runtime.js
+pnpm run test runtime.js
 </code></pre>
 <p>For example, to run multiple tests in a given folder:</p>
 <pre><code class="language-console">cd packages/jco
-npm run test test/p3/*.js
+pnpm run test test/p3/*.js
 </code></pre>
 <h2 id="commits"><a class="header" href="#commits">Commits</a></h2>
 <p>Jco and related subprojects use <a href="https://www.conventionalcommits.org/en/v1.0.0/">Conventional Commits</a>.
@@ -1273,6 +2957,7 @@ when performing squash merges.</p>
 <li><code>revert</code></li>
 <li><code>style</code></li>
 <li><code>test</code></li>
+<li><code>sec</code> (security)</li>
 </ul>
 <p>The following project scopes are valid:</p>
 <ul>
@@ -1281,6 +2966,7 @@ when performing squash merges.</p>
 <li><code>p3-shim</code></li>
 <li><code>bindgen</code></li>
 <li><code>transpile</code></li>
+<li><code>std</code></li>
 </ul>
 <p>For changes made to projects in the repository to be included in releases, the appropriate project scope must be applied.</p>
 <p>Since changes that should be made to the repo may not always have a project-specific scope, the
